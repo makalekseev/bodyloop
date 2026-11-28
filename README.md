@@ -4,6 +4,7 @@
 
 - **Live App:** https://makalekseev.github.io/bodyloop/
 - **Languages:** Ukrainian (default) & English — switchable in Settings.
+- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ## Install on iPhone (Primary Way)
 
@@ -66,4 +67,4 @@ python3 -m http.server 8080
 
 Then open `http://localhost:8080/`.
 
-When shipping code changes, keep `VERSION` in `app.js` and `CACHE` in `sw.js` (`bodyloop-vX.Y.Z`) bumped in sync so installed PWAs pick up updates automatically.
+When shipping code changes, keep `VERSION` in `app.js`, `CACHE` in `sw.js` (`bodyloop-vX.Y.Z`), and [CHANGELOG.md](CHANGELOG.md) updated in sync so installed PWAs pick up updates automatically and release history stays clear.

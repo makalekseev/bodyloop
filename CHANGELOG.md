@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes to **Bodyloop** are documented in this file.
+Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
+
+## [1.2.4] — 2026-11-29
+
+### Added
+- Anonymous, cookie-free usage analytics via Umami Cloud (`index.html`, `app.js`).
+- Privacy-safe PWA events (`pwa_open`, `workout_start`, `workout_done`, `workout_log_manual`, `stretch_done`, `test_saved`, `help_open`, `intro_dismiss`, `backup_saved`, `level_up`, `lang_switch`) without sending personal data, weights, or workout logs.
+
+## [1.2.3] — 2026-11-29
+
+### Changed
+- Isolated toast notifications into a dedicated `#toast` element outside `#app` so toast timers no longer re-render the page or drop keyboard/input focus.
+- Added dirty-checking in `save()` (`lastSavedJson`) to eliminate redundant `localStorage` and `IndexedDB` writes on pure UI clicks; tapping the already active tab is now a no-op.
+- Switched the 250 ms workout timer to run on-demand only while a workout is active in the foreground; suspended `AudioContext` after workouts, skipped `unlockAudio()` when sound is muted, deduplicated `wakeLock()` requests, and throttled `swReg.update()` checks.
+- Switched Google Fonts loading to non-blocking (`media="print" onload="this.media='all'"`).
+- Added a 2-second `AbortController` timeout to same-origin Service Worker network fetches so slow/flaky networks fall back immediately to cache, plus error handling on font requests.
+
+### Fixed
+- Preserved scroll position in `vStretch` (`data-scroll="stretch"`), stopped inheriting scroll position across different bottom sheets, reset scroll on program restart, and eliminated the `00:00` flash / double render on `visibilitychange` after rest ends.
+- Fixed `selectExp()` losing focus and text selection right after copying fallback.
+
+## [1.2.2] — 2026-11-29
+
+### Fixed
+- Stopped bottom sheets and toasts from replaying their open animations on in-sheet updates (such as switching exercise variations or tapping `+/−` reps).
+
+## [1.2.1] — 2026-11-28
+
+### Added
+- Semantic patch version constant (`VERSION`) shown in Settings and synced 1-to-1 with the Service Worker cache name (`bodyloop-vX.Y.Z`).
+
+### Fixed
+- Disabled iOS double-tap zoom (`touch-action: manipulation`, `maximum-scale=1, user-scalable=no`) and pinch-to-zoom (`gesturestart`), fixing accidental zoom on rapid `+/−` stepper taps.
+- Revalidated PWA assets via ETag (`cache: 'no-cache'`, `updateViaCache: 'none'`) and added automatic reload on Service Worker activation when idle so GitHub Pages updates arrive without waiting 10 minutes.
+
+## [1.2.0] — 2026-11-28
+
+### Added
+- Home screen **?** button, dismissible **How Bodyloop works** intro card (`S.introSeen`), and full-screen **How it works** guide (`ui.overlay = 'help'`) with live plan numbers, Day 29 lunge adaptation, and dynamic target scheme text.
+- **How it works** entry in Settings → Program, automatic `introSeen = true` migration for existing users with logged days, and preservation of `introSeen` on program restart.
+- Dual local persistence: `IndexedDB` mirror (`bodyloop/kv`) alongside `localStorage` + `navigator.storage.persist()` with automatic recovery if `localStorage` is cleared or corrupted.
+- One-tap backup via Web Share API (`navigator.share` for iCloud Drive / Telegram) with file download and clipboard fallbacks, plus periodic backup reminders (every 14 days or after midpoint/finish check-in tests).
+- Automatic deep-cloned emergency backup (`bodyloop.v1.backup`) before import or reset, with one-tap restore in Settings → Data.
+
+### Fixed
+- Hardened state loading and JSON import with full schema validation and HTML escaping.
+- Fixed iOS `AudioContext` resuming from `'interrupted'` state, weekly technique turn-off visibility across all 7 days, `repsOverride` clearing on `levelUp`/`setBase`, stale workout duration capping (3 h), manual log editing preserving actual totals and past dates, day-type switcher after rest/sick marks, live delta updates in test inputs, and `Escape` key closing modals/sheets.
+- Set Ukrainian (`uk`) as the default app language regardless of device locale.
+
+## [1.1.0] — 2026-11-28
+
+### Added
+- Initial public release of Bodyloop PWA on GitHub Pages (100-day bodyweight circuit tracker, timer, diary, progress & check-ins, Ukrainian/English UI, offline Service Worker, `.nojekyll`).
