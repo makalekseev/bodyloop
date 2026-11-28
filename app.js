@@ -96,20 +96,74 @@ const fmtT = s => { s = Math.max(0, Math.round(s)); return pad(Math.floor(s / 60
 const num = v => LANG === 'en' ? String(v) : String(v).replace('.', ',');
 
 // ---------- State ----------
-function deviceLang() { try { return (navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'uk'; } catch (e) { return 'uk'; } }
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const isValidDateStr = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && dstr(parseD(s)) === s;
+const clampInt = (v, lo, hi, fb) => Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : fb;
 function defaults() {
   return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, sound: true, mode: 'circuits',
     slotVariant: [null, null, null, null], repsOverride: {}, roundsOverride: null, events: {}, dayType: {}, log: {}, tests: {},
     lastLevelUpDay: 0, levelSnooze: 0, session: null };
 }
+function sanitizeState(raw, strict) {
+  if (!isObj(raw)) { if (strict) throw new Error('invalid'); return defaults(); }
+  if (strict && !isValidDateStr(raw.startDate)) throw new Error('invalid date');
+  const d = defaults();
+  const base = clampInt(raw.base, 1, 50, d.base);
+  const target = clampInt(raw.target, base, 50, Math.max(base, d.target));
+  const sv = Array.isArray(raw.slotVariant) ? [0, 1, 2, 3].map(i => {
+    const id = raw.slotVariant[i];
+    return typeof id === 'string' && SLOTS[i].variants.some(v => v.id === id) ? id : null;
+  }) : d.slotVariant;
+  const ro = isObj(raw.roundsOverride) && Number.isFinite(Number(raw.roundsOverride.day))
+    ? { day: Math.round(Number(raw.roundsOverride.day)), value: clampInt(raw.roundsOverride.value, 1, 12, 4) } : null;
+  const repsOverride = {};
+  if (isObj(raw.repsOverride)) {
+    for (const [k, v] of Object.entries(raw.repsOverride)) {
+      if (Number.isFinite(Number(v))) repsOverride[k] = clampInt(v, 1, 500, 1);
+    }
+  }
+  const log = {};
+  if (isObj(raw.log)) {
+    for (const [k, v] of Object.entries(raw.log)) {
+      if (isObj(v) && TYPES[v.type]) log[k] = v;
+    }
+  }
+  const dayType = {};
+  if (isObj(raw.dayType)) {
+    for (const [k, v] of Object.entries(raw.dayType)) {
+      if (typeof v === 'string' && TYPES[v]) dayType[k] = v;
+    }
+  }
+  const session = !strict && isObj(raw.session) && Array.isArray(raw.session.steps) && raw.session.steps.length && Array.isArray(raw.session.slots) && raw.session.slots.length === 4 ? raw.session : null;
+  return {
+    v: 1,
+    lang: raw.lang === 'en' ? 'en' : 'uk',
+    startDate: isValidDateStr(raw.startDate) ? raw.startDate : d.startDate,
+    base, target,
+    rest: clampInt(raw.rest, 10, 300, d.rest),
+    warmup: typeof raw.warmup === 'boolean' ? raw.warmup : d.warmup,
+    sound: typeof raw.sound === 'boolean' ? raw.sound : d.sound,
+    mode: raw.mode === 'sets' ? 'sets' : 'circuits',
+    slotVariant: sv,
+    repsOverride,
+    roundsOverride: ro,
+    events: isObj(raw.events) ? raw.events : {},
+    dayType,
+    log,
+    tests: isObj(raw.tests) ? raw.tests : {},
+    lastLevelUpDay: clampInt(raw.lastLevelUpDay, 0, 10000, 0),
+    levelSnooze: clampInt(raw.levelSnooze, 0, 10000, 0),
+    session
+  };
+}
 let S = load();
 function load() {
-  try { const raw = localStorage.getItem(KEY); if (raw) return Object.assign(defaults(), JSON.parse(raw)); } catch (e) {}
+  try { const raw = localStorage.getItem(KEY); if (raw) return sanitizeState(JSON.parse(raw), false); } catch (e) {}
   return defaults();
 }
 let storageOk = true;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); storageOk = true; } catch (e) { storageOk = false; } }
-const ui = { tab: 'home', overlay: null, sheet: null, postpone: null, rating: null, stretchDone: {}, testCp: null, testVals: null, toast: null };
+const ui = { tab: 'home', overlay: null, sheet: null, postpone: null, rating: null, stretchDone: {}, testCp: null, testVals: null, impText: '', toast: null };
 
 // ---------- Plan logic ----------
 const roundsFor = day => day < 22 ? 4 : day < 43 ? 5 : 6;
@@ -234,7 +288,7 @@ function vCards(day) {
       h += `<div class="evcard"><div class="row" style="align-items:flex-start"><span class="evicon">${ic(e.tech ? 'pause' : 'swap')}</span><div class="col g4"><span style="font-weight:600">${L(e.title)}</span><span style="font-size:14px;line-height:1.45;color:#C9D0B8">${L(e.text)}</span></div></div>
       <div class="grid2" style="gap:8px"><button class="btn pri" style="height:44px;border-radius:14px;font-size:15px" data-a="evAccept" data-id="${e.id}">${e.accept ? L(e.accept) : T('Спробувати', 'Try it')}</button>${e.postpone ? `<button class="btn" style="${ghostBtn}" data-a="evPostpone" data-id="${e.id}">${T('Перенести', 'Postpone')}</button>` : `<button class="btn" style="${ghostBtn}" data-a="evDecline" data-id="${e.id}">${T('Пропустити', 'Skip')}</button>`}</div>
       ${e.postpone ? `<button class="btn ghost" style="height:36px;margin-top:-6px;color:#C9D0B8" data-a="evDecline" data-id="${e.id}">${L(e.decline)}</button>` : ''}</div>`;
-    } else if (st && st.day === day) {
+    } else if (st && (st.day === day || (e.tech && st.status === 'accepted' && !st.off && day >= e.day && day < e.day + 7))) {
       let text, act = 'evUndo', actL = T('Змінити', 'Change'), col = 'var(--mu)';
       if (st.status === 'accepted') {
         text = e.tech ? T('Техніка тижня: ', 'Technique of the week: ') + L(e.tech).toLowerCase() : L(e.doneA);
@@ -301,9 +355,11 @@ function stepDone() {
   }
   save(); render();
 }
+const MAX_WK_DUR = 3 * 3600;
+function wkElapsed(ss) { return Math.min(MAX_WK_DUR, Math.max(0, (Date.now() - ss.startedAt) / 1000)); }
 function vWorkout() {
   const ss = S.session; if (!ss) return '';
-  const elapsed = (Date.now() - ss.startedAt) / 1000;
+  const elapsed = wkElapsed(ss);
   const st = ss.steps[ss.idx], cur = ss.slots[st.s];
   const cn = s => L(s.nObj), ch = s => L(s.hintObj) + (s.unitObj ? ' · ' + L(s.unitObj) : '');
   const tech = ss.tech ? EVENTS.find(e => e.id === ss.tech) : null;
@@ -367,8 +423,8 @@ function ringOff() { const ss = S.session; const left = Math.max(0, (ss.phaseEnd
 function finishWorkout() {
   const ss = S.session;
   const total = Object.values(ss.done).reduce((a, b) => a + b, 0);
-  S.log[ss.day] = { type: 'train', done: true, mode: ss.mode, rounds: ss.rounds, total, dur: Math.round((Date.now() - ss.startedAt) / 1000), rating: ui.rating,
-    slots: ss.slots.map(s => ({ id: s.id, nObj: s.nObj, reps: s.reps })), date: todayStr() };
+  S.log[ss.day] = { type: 'train', done: true, mode: ss.mode, rounds: ss.rounds, total, dur: Math.round(wkElapsed(ss)), rating: ui.rating,
+    slots: ss.slots.map(s => ({ id: s.id, nObj: s.nObj, reps: s.reps })), date: dstr(dateOf(ss.day)) };
   S.session = null; ui.overlay = null; releaseWake(); save(); toast(T('Збережено в щоденник', 'Saved to log')); render();
 }
 
@@ -402,16 +458,23 @@ function vVariantSheet() {
 }
 function openLog(day) {
   const p = plan(day), ex = S.log[day];
-  ui.sheet = { kind: 'log', day, rounds: (ex && ex.rounds) || p.rounds, reps: (ex && ex.slots) ? ex.slots.map(s => s.reps) : p.slots.map(s => s.reps), names: (ex && ex.slots) ? ex.slots.map(s => s.nObj || s.n) : p.slots.map(s => s.nObj), rating: (ex && ex.rating) || 'ok' };
+  const rounds = (ex && ex.rounds) || p.rounds;
+  const reps = (ex && ex.slots) ? ex.slots.map(s => s.reps) : p.slots.map(s => s.reps);
+  const names = (ex && ex.slots) ? ex.slots.map(s => s.nObj || s.n) : p.slots.map(s => s.nObj);
+  ui.sheet = { kind: 'log', day, rounds, reps, origRounds: rounds, origReps: reps.slice(), origTotal: (ex && ex.type === 'train' && ex.total != null) ? ex.total : null, names, rating: (ex && ex.rating) || 'ok' };
   render();
+}
+function logSheetTotal(Lg) {
+  const unchanged = Lg.origTotal != null && Lg.rounds === Lg.origRounds && Lg.reps.every((v, i) => v === Lg.origReps[i]);
+  return unchanged ? Lg.origTotal : Lg.reps.reduce((a, b) => a + b, 0) * Lg.rounds;
 }
 function vLogSheet() {
   const Lg = ui.sheet;
   return `<div class="grab"></div><div class="col g4"><span class="label">${T('День', 'Day')} ${Lg.day} · ${fmtDate(dateOf(Lg.day))}</span><span class="disp" style="font-size:22px">${T('Записати результат', 'Log result')}</span></div>
   <div class="list"><div class="li"><span class="grow" style="font-weight:500">${S.mode === 'sets' ? T('Підходів', 'Sets') : T('Кіл', 'Rounds')}</span>${stepper(Lg.rounds, 'lgRounds')}</div>
-  ${Lg.names.map((n, i) => `<div class="li"><span class="grow">${L(n)}</span>${stepper(Lg.reps[i], 'lgReps', `data-s="${i}"`)}</div>`).join('')}</div>
+  ${Lg.names.map((n, i) => `<div class="li"><span class="grow">${esc(L(n))}</span>${stepper(Lg.reps[i], 'lgReps', `data-s="${i}"`)}</div>`).join('')}</div>
   <div class="col g8"><span class="label">${T('Як пройшло?', 'How did it feel?')}</span><div class="seg" style="background:var(--s2)">${RATE().map(r => `<button class="${Lg.rating === r[0] ? 'on' : ''}" data-a="lgRate" data-r="${r[0]}">${r[1]}</button>`).join('')}</div></div>
-  <span class="mu sm">${T('Усього: ', 'Total: ') + Lg.reps.reduce((a, b) => a + b, 0) * Lg.rounds + ' ' + T('повторень', 'reps')}</span>
+  <span class="mu sm">${T('Усього: ', 'Total: ') + logSheetTotal(Lg) + ' ' + T('повторень', 'reps')}</span>
   <button class="btn pri" data-a="lgSave">${T('Зберегти', 'Save')}</button>${S.log[Lg.day] ? `<button class="btn ghost" data-a="clearDay" data-day="${Lg.day}">${T('Видалити запис', 'Delete entry')}</button>` : ''}`;
 }
 
@@ -426,12 +489,18 @@ function openTest(cp) {
   const prev = S.tests[cp] || S.tests.mid || S.tests.start || { weight: 75, pull: 5, push: 20, squat: 40 };
   ui.testCp = cp; ui.testVals = { weight: prev.weight, pull: prev.pull, push: prev.push, squat: prev.squat }; ui.overlay = 'test'; render();
 }
+function testSubHtml(t, v, base) {
+  if (!base || base[t.k] == null) return T('Введи результат', 'Enter your result');
+  const d = Math.round((v - base[t.k]) * 10) / 10;
+  const good = t.lower ? d < 0 : d > 0;
+  return `${T('День 1: ', 'Day 1: ') + num(base[t.k])} · <span style="color:${d === 0 ? 'var(--mu)' : good ? 'var(--ac)' : '#FF9F5A'};font-weight:600">${d > 0 ? '+' : d < 0 ? '−' : '±'}${num(Math.abs(d))}</span>`;
+}
 function vTest() {
   const cp = CPS.find(c => c.k === ui.testCp), base = ui.testCp !== 'start' ? S.tests.start : null;
   return `<div class="ov" data-scroll="test"><div class="screen"><div class="row between"><button class="ibtn" data-a="closeOv" aria-label="${T('Назад', 'Back')}">${ic('back')}</button><span class="mu" style="font-size:14px;font-weight:500">${L(cp.n)} · ${dayWord(cp.d)}</span><span style="width:44px"></span></div>
   <div class="col g8"><h1 class="h1" style="font-size:28px">${ui.testCp === 'start' ? T('Стартові показники', 'Starting numbers') : T('День тесту', 'Test day')}</h1><span class="mu" style="line-height:1.5">${ui.testCp === 'start' ? T('Зроби кожну вправу один раз на максимум. Це точка відліку для прогресу.', 'Do each exercise once for max reps. This is your baseline.') : T('Сьогодні без кіл. Кожна вправа один раз на максимум з ідеальною технікою, добре відпочивай між ними.', 'No rounds today. Each exercise once for max reps with perfect form; rest well in between.')}</span></div>
-  <div class="list">${TESTS.map(t => { const v = ui.testVals[t.k]; let delta = ''; if (base && base[t.k] != null) { const d = Math.round((v - base[t.k]) * 10) / 10; const good = t.lower ? d < 0 : d > 0; delta = ` · <span style="color:${d === 0 ? 'var(--mu)' : good ? 'var(--ac)' : '#FF9F5A'};font-weight:600">${d > 0 ? '+' : d < 0 ? '−' : '±'}${num(Math.abs(d))}</span>`; }
-    return `<div class="li" style="min-height:76px"><div class="grow col g4"><span style="font-weight:600">${L(t.n)}, ${L(t.u)}</span><span class="mu sm">${base && base[t.k] != null ? T('День 1: ', 'Day 1: ') + num(base[t.k]) + delta : T('Введи результат', 'Enter your result')}</span></div>
+  <div class="list">${TESTS.map(t => { const v = ui.testVals[t.k];
+    return `<div class="li" style="min-height:76px"><div class="grow col g4"><span style="font-weight:600">${L(t.n)}, ${L(t.u)}</span><span class="mu sm" data-delta="${t.k}">${testSubHtml(t, v, base)}</span></div>
     <div class="step"><button data-a="tsStep" data-k="${t.k}" data-d="-1" aria-label="${T('Менше', 'Less')}">−</button><input data-f="test" data-k="${t.k}" inputmode="${t.step < 1 ? 'decimal' : 'numeric'}" value="${num(v)}" aria-label="${L(t.n)}" style="width:64px;text-align:center;background:none;border:none;color:var(--tx);font:700 16px var(--disp)"><button data-a="tsStep" data-k="${t.k}" data-d="1" aria-label="${T('Більше', 'More')}">+</button></div></div>`; }).join('')}</div>
   <div style="flex:1"></div><button class="btn pri big" data-a="tsSave">${T('Зберегти результати', 'Save results')}</button></div></div>`;
 }
@@ -483,10 +552,10 @@ function vSettings() {
   <span class="label" style="padding:0 4px">${T('Мова', 'Language')}</span>
   <div class="seg">${[['uk', 'Українська'], ['en', 'English']].map(l => `<button class="${LANG === l[0] ? 'on' : ''}" data-a="setLang" data-l="${l[0]}" lang="${l[0]}">${l[1]}</button>`).join('')}</div>
   <span class="label" style="padding:8px 4px 0">${T('Програма', 'Program')}</span>
-  <div class="list"><div class="li"><span class="grow">${T('Дата старту', 'Start date')}</span><input type="date" data-f="startDate" value="${S.startDate}" class="inp" style="width:auto;padding:6px 10px" lang="${LANG}"></div>
+  <div class="list"><div class="li"><span class="grow">${T('Дата старту', 'Start date')}</span><input type="date" data-f="startDate" value="${esc(S.startDate)}" class="inp" style="width:auto;padding:6px 10px" lang="${LANG}"></div>
   <div class="li"><span class="grow">${T('Сьогодні', 'Today')}</span><span class="mu">${dayWord(curDay())}</span></div></div>
   <span class="label" style="padding:8px 4px 0">${T('Повторення · співвідношення 1-2-2-2', 'Reps · ratio 1-2-2-2')}</span>
-  <div class="list"><div class="li"><span class="grow">${T('Поточна база', 'Current base')}<br><span class="mu xs">${scheme(S.base)}</span></span>${stepper(S.base, 'setBase')}</div>
+  <div class="list"><div class="li"><span class="grow">${T('Поточна база', 'Current base')}<br><span class="mu xs">${scheme(S.base)}${Object.keys(S.repsOverride).length ? T(' · є ручні правки', ' · custom reps active') : ''}</span></span>${stepper(S.base, 'setBase')}</div>
   <div class="li"><span class="grow">${T('Ціль', 'Target')}<br><span class="mu xs">${scheme(S.target)}</span></span>${stepper(S.target, 'setTarget')}</div></div>
   <span class="label" style="padding:8px 4px 0">${T('Тренування', 'Workout')}</span>
   <div class="list"><div class="li"><span class="grow">${T('Відпочинок між колами', 'Rest between rounds')}</span>${stepper(S.rest + ' ' + T('с', 's'), 'edRest')}</div>
@@ -506,7 +575,7 @@ function vExportSheet() {
 }
 function vImportSheet() {
   return `<div class="grab"></div><span class="disp" style="font-size:22px">${T('Імпорт', 'Import')}</span><span class="mu sm">${T('Обери файл експорту або встав його текст. Поточні дані буде замінено.', 'Pick an export file or paste its text. Your current data will be replaced.')}</span>
-  <input type="file" accept=".json,application/json,text/plain" data-f="impFile" class="inp"><textarea class="inp" id="imp" placeholder="${T('Встав сюди текст експорту', 'Paste the export text here')}"></textarea>
+  <input type="file" accept=".json,application/json,text/plain" data-f="impFile" class="inp"><textarea class="inp" id="imp" data-f="impText" placeholder="${T('Встав сюди текст експорту', 'Paste the export text here')}">${esc(ui.impText || '')}</textarea>
   <button class="btn pri" data-a="impDo">${T('Імпортувати', 'Import')}</button><button class="btn ghost" data-a="closeSheet">${T('Скасувати', 'Cancel')}</button>`;
 }
 function vConfirmSheet() {
@@ -550,7 +619,14 @@ function confirmSheet(o) { ui.sheet = Object.assign({ kind: 'confirm' }, o); ren
 // ---------- Actions ----------
 const A = {
   tab: d => { ui.tab = d.t; ui.postpone = null; window.scrollTo(0, 0); },
-  setType: d => { S.dayType[curDay()] = d.t; },
+  setType: d => {
+    const day = curDay(), log = S.log[day];
+    if (log && log.type !== d.t) {
+      if (log.type === 'rest' || log.type === 'sick') delete S.log[day];
+      else { toast(T('Спочатку скасуй позначку дня', 'Undo the day mark first')); return; }
+    }
+    S.dayType[day] = d.t;
+  },
   startWorkout: () => { ui.sheet = null; startWorkout(); return false; },
   openEditor: () => { ui.overlay = 'editor'; },
   closeOv: () => { ui.overlay = null; },
@@ -569,17 +645,27 @@ const A = {
   lgRounds: d => { ui.sheet.rounds = Math.max(1, ui.sheet.rounds + +d.d); },
   lgReps: d => { ui.sheet.reps[+d.s] = Math.max(0, ui.sheet.reps[+d.s] + +d.d); },
   lgRate: d => { ui.sheet.rating = d.r; },
-  lgSave: () => { const Lg = ui.sheet, ex = S.log[Lg.day] || {}; S.log[Lg.day] = { type: 'train', done: true, manual: !ex.dur, mode: ex.mode || S.mode, rounds: Lg.rounds, total: Lg.reps.reduce((a, b) => a + b, 0) * Lg.rounds, dur: ex.dur || 0, rating: Lg.rating, slots: Lg.names.map((n, i) => ({ nObj: n, reps: Lg.reps[i] })), date: todayStr() }; ui.sheet = null; ui.overlay = null; toast(T('Записано', 'Logged')); },
+  lgSave: () => { const Lg = ui.sheet, ex = S.log[Lg.day] || {}; S.log[Lg.day] = { type: 'train', done: true, manual: !ex.dur, mode: ex.mode || S.mode, rounds: Lg.rounds, total: logSheetTotal(Lg), dur: ex.dur || 0, rating: Lg.rating, slots: Lg.names.map((n, i) => ({ nObj: n, reps: Lg.reps[i] })), date: dstr(dateOf(Lg.day)) }; ui.sheet = null; ui.overlay = null; toast(T('Записано', 'Logged')); },
   markDay: d => { S.log[curDay()] = { type: d.t, done: false, date: todayStr() }; toast(T('Позначено в щоденнику', 'Marked in log')); },
   clearDay: d => { delete S.log[+d.day]; ui.sheet = null; },
   openStretch: () => { ui.stretchDone = {}; ui.overlay = 'stretch'; },
   stTick: d => { ui.stretchDone[d.i] = !ui.stretchDone[d.i]; },
   stretchDone: () => { S.log[curDay()] = { type: 'stretch', done: true, date: todayStr() }; ui.overlay = null; toast(T('Розтяжку записано', 'Stretch logged')); },
   openTest: d => { openTest(d.cp); return false; },
-  tsStep: d => { const t = TESTS.find(x => x.k === d.k); ui.testVals[d.k] = Math.max(0, Math.round((Number(ui.testVals[d.k]) + t.step * d.d) * 10) / 10); },
-  tsSave: () => { S.tests[ui.testCp] = Object.assign({}, ui.testVals, { date: todayStr() }); const day = curDay(); if (isTestDay(day) && cpForDay(day) === ui.testCp) S.log[day] = { type: 'test', done: true, date: todayStr() }; ui.overlay = null; toast(T('Результати збережено', 'Results saved')); },
+  tsStep: d => { const t = TESTS.find(x => x.k === d.k); ui.testVals[d.k] = Math.max(0, Math.round((Number(ui.testVals[d.k] || 0) + t.step * d.d) * 10) / 10); },
+  tsSave: () => {
+    const clean = { date: todayStr() };
+    for (const t of TESTS) {
+      const v = Number(ui.testVals[t.k]);
+      clean[t.k] = Number.isFinite(v) && v >= 0 ? (t.step < 1 ? Math.round(v * 10) / 10 : Math.round(v)) : 0;
+    }
+    S.tests[ui.testCp] = clean;
+    const day = curDay();
+    if (isTestDay(day) && cpForDay(day) === ui.testCp) S.log[day] = { type: 'test', done: true, date: todayStr() };
+    ui.overlay = null; toast(T('Результати збережено', 'Results saved'));
+  },
   openDay: d => { ui.sheet = { kind: 'day', day: +d.day }; },
-  dsType: d => { const n = ui.sheet.day; if (d.t === 'train') { openLog(n); return false; } S.log[n] = { type: d.t, done: d.t === 'stretch', date: todayStr() }; ui.sheet = null; },
+  dsType: d => { const n = ui.sheet.day; if (d.t === 'train') { openLog(n); return false; } S.log[n] = { type: d.t, done: d.t === 'stretch', date: dstr(dateOf(n)) }; ui.sheet = null; },
   evAccept: d => { S.events[d.id] = { status: 'accepted', day: curDay() }; if (d.id === 'sets') S.mode = 'sets'; if (d.id === 'lunges') S.slotVariant[3] = null; ui.postpone = null; },
   evDecline: d => { S.events[d.id] = { status: 'declined', day: curDay() }; ui.postpone = null; },
   evPostpone: d => { ui.postpone = d.id; },
@@ -588,26 +674,35 @@ const A = {
   evUndo: d => { const e = S.events[d.id]; if (d.id === 'sets' && e && e.status === 'accepted') S.mode = 'circuits'; delete S.events[d.id]; },
   backToCircuits: d => { S.mode = 'circuits'; S.events[d.id] = { status: 'declined', day: curDay() }; },
   techOff: d => { S.events[d.id] = { status: 'declined', day: curDay() }; },
-  levelUp: () => { S.base = Math.min(S.base + 1, 50); S.lastLevelUpDay = curDay(); toast(T('Нова схема: ', 'New scheme: ') + scheme(S.base)); },
+  levelUp: () => { S.base = Math.min(S.base + 1, 50); S.repsOverride = {}; S.lastLevelUpDay = curDay(); toast(T('Нова схема: ', 'New scheme: ') + scheme(S.base)); },
   levelSnooze: () => { S.levelSnooze = curDay(); },
-  wkReps: d => { S.session.reps = Math.max(0, S.session.reps + +d.d); },
-  stepDone: () => { stepDone(); return false; },
-  restAdd: () => { const ss = S.session; ss.phaseEnd += 15000; ss.phaseTotal = Math.max(ss.phaseTotal, (ss.phaseEnd - Date.now()) / 1000); },
-  restSkip: () => { S.session.phase = 'work'; },
+  wkReps: d => { unlockAudio(); S.session.reps = Math.max(0, S.session.reps + +d.d); },
+  stepDone: () => { unlockAudio(); stepDone(); return false; },
+  restAdd: () => { unlockAudio(); const ss = S.session; ss.phaseEnd += 15000; ss.phaseTotal = Math.max(ss.phaseTotal, (ss.phaseEnd - Date.now()) / 1000); },
+  restSkip: () => { unlockAudio(); S.session.phase = 'work'; },
   toFinish: () => { S.session.phase = 'finish'; },
   rate: d => { ui.rating = d.r; },
   finishWorkout: () => { if (!ui.rating) return false; finishWorkout(); return false; },
   wkClose: () => { confirmSheet({ title: () => T('Перервати тренування?', 'Stop the workout?'), text: () => T('Зроблені підходи не збережуться. Можна повернутися й продовжити.', 'Completed sets won’t be saved. You can go back and continue.'), yes: 'wkAbort', yesL: () => T('Перервати', 'Stop'), noL: () => T('Продовжити', 'Continue'), danger: true }); return false; },
   wkAbort: () => { S.session = null; ui.overlay = null; ui.sheet = null; releaseWake(); },
   setLang: d => { S.lang = d.l; },
-  setBase: d => { S.base = Math.min(50, Math.max(1, S.base + +d.d)); if (S.target < S.base) S.target = S.base; },
+  setBase: d => { S.base = Math.min(50, Math.max(1, S.base + +d.d)); S.repsOverride = {}; if (S.target < S.base) S.target = S.base; },
   setTarget: d => { S.target = Math.min(50, Math.max(S.base, S.target + +d.d)); },
   setSound: () => { S.sound = !S.sound; if (S.sound) { unlockAudio(); beep(); } },
   exportOpen: () => { ui.sheet = { kind: 'export' }; },
   expCopy: () => { const t = document.getElementById('exp').value; try { navigator.clipboard.writeText(t).then(() => { toast(T('Скопійовано', 'Copied')); render(); }, () => { selectExp(); }); } catch (e) { selectExp(); } return false; },
-  expFile: () => { try { const blob = new Blob([document.getElementById('exp').value], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'bodyloop-' + todayStr() + '.json'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { toast(T('Не вийшло — скопіюй текст', 'Didn’t work — copy the text')); render(); } return false; },
-  importOpen: () => { ui.sheet = { kind: 'import' }; },
-  impDo: () => { const t = document.getElementById('imp').value.trim(); try { const o = JSON.parse(t); if (!o || !o.startDate) throw 0; S = Object.assign(defaults(), o, { session: null }); ui.sheet = null; toast(T('Дані завантажено', 'Data imported')); } catch (e) { toast(T('Це не схоже на експорт Bodyloop', 'This doesn’t look like a Bodyloop export')); } },
+  expFile: () => { try { const blob = new Blob([document.getElementById('exp').value], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'bodyloop-' + todayStr() + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (e) { toast(T('Не вийшло — скопіюй текст', 'Didn’t work — copy the text')); render(); } return false; },
+  importOpen: () => { ui.impText = ''; ui.sheet = { kind: 'import' }; },
+  impDo: () => {
+    const el = document.getElementById('imp');
+    const t = ((el ? el.value : ui.impText) || '').trim();
+    try {
+      S = sanitizeState(JSON.parse(t), true);
+      ui.impText = ''; ui.sheet = null; toast(T('Дані завантажено', 'Data imported'));
+    } catch (e) {
+      toast(T('Це не схоже на експорт Bodyloop', 'This doesn’t look like a Bodyloop export'));
+    }
+  },
   resetOpen: () => { confirmSheet({ title: () => T('Почати заново?', 'Start over?'), text: () => T('Щоденник, заміри й налаштування буде видалено. Перед цим варто зробити експорт.', 'Your log, check-ins and settings will be deleted. Export first if you want to keep them.'), yes: 'resetDo', yesL: () => T('Видалити й почати', 'Delete and restart'), danger: true }); return false; },
   resetDo: () => { const lang = S.lang; S = defaults(); S.lang = lang; ui.sheet = null; ui.tab = 'home'; toast(T('Програму почато заново', 'Program restarted')); }
 };
@@ -622,27 +717,67 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const f = e.target.dataset && e.target.dataset.f;
-  if (f === 'startDate' && e.target.value) { S.startDate = e.target.value; save(); render(); }
-  if (f === 'impFile' && e.target.files[0]) { const r = new FileReader(); r.onload = () => { const t = document.getElementById('imp'); if (t) t.value = r.result; }; r.readAsText(e.target.files[0]); }
+  if (f === 'startDate' && isValidDateStr(e.target.value)) { S.startDate = e.target.value; save(); render(); }
+  if (f === 'impFile' && e.target.files[0]) { const r = new FileReader(); r.onload = () => { ui.impText = String(r.result || ''); const t = document.getElementById('imp'); if (t) t.value = ui.impText; }; r.readAsText(e.target.files[0]); }
 });
 document.addEventListener('input', e => {
-  if (e.target.dataset && e.target.dataset.f === 'test') { const v = parseFloat(String(e.target.value).replace(',', '.')); if (!isNaN(v)) ui.testVals[e.target.dataset.k] = v; }
+  const f = e.target.dataset && e.target.dataset.f;
+  if (f === 'impText') { ui.impText = e.target.value; return; }
+  if (f === 'test') {
+    const k = e.target.dataset.k, raw = String(e.target.value).trim();
+    const v = raw === '' ? 0 : parseFloat(raw.replace(',', '.'));
+    if (!Number.isFinite(v) || v < 0) return;
+    ui.testVals[k] = v;
+    const t = TESTS.find(x => x.k === k), base = ui.testCp !== 'start' ? S.tests.start : null;
+    const sub = document.querySelector(`[data-delta="${k}"]`);
+    if (t && sub) sub.innerHTML = testSubHtml(t, v, base);
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (ui.sheet) { ui.sheet = null; render(); }
+  else if (ui.overlay === 'workout') { A.wkClose(); }
+  else if (ui.overlay) { ui.overlay = null; render(); }
 });
 
 // ---------- Timer, sound, screen ----------
 let actx = null;
 function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} }
 function beep() {
-  if (S.sound && actx) { try { [0, 0.25, 0.5].forEach((t, i) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = i === 2 ? 1320 : 880; const at = actx.currentTime + t; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.3, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.18); o.connect(g); g.connect(actx.destination); o.start(at); o.stop(at + 0.2); }); } catch (e) {} }
+  if (S.sound) {
+    try {
+      unlockAudio();
+      if (actx) {
+        const play = () => {
+          [0, 0.25, 0.5].forEach((t, i) => {
+            const o = actx.createOscillator(), g = actx.createGain();
+            o.frequency.value = i === 2 ? 1320 : 880;
+            const at = actx.currentTime + t;
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(0.3, at + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, at + 0.18);
+            o.connect(g); g.connect(actx.destination); o.start(at); o.stop(at + 0.2);
+          });
+        };
+        if (actx.state === 'suspended') actx.resume().then(play).catch(() => {});
+        else play();
+      }
+    } catch (e) {}
+  }
   try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {}
 }
 let wl = null;
 async function wakeLock() { try { if ('wakeLock' in navigator) wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
 function releaseWake() { try { wl && wl.release(); } catch (e) {} wl = null; }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (S.session) wakeLock(); render(); } });
+let lastDay = todayStr();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (S.session) { wakeLock(); unlockAudio(); render(); return; }
+  if (todayStr() !== lastDay) { lastDay = todayStr(); render(); }
+});
 setInterval(() => {
   const ss = S.session; if (!ss || ui.overlay !== 'workout') return;
-  const el = document.querySelector('[data-elapsed]'); if (el) el.textContent = fmtT((Date.now() - ss.startedAt) / 1000);
+  const el = document.querySelector('[data-elapsed]'); if (el) el.textContent = fmtT(wkElapsed(ss));
   if (ss.phase === 'rest' || ss.phase === 'warmup') {
     const left = (ss.phaseEnd - Date.now()) / 1000;
     if (left <= 0) { ss.phase = 'work'; save(); beep(); render(); return; }
@@ -650,7 +785,6 @@ setInterval(() => {
     const r = document.querySelector('[data-ring]'); if (r) r.setAttribute('stroke-dashoffset', ringOff());
   }
 }, 250);
-let lastDay = todayStr();
 setInterval(() => { if (todayStr() !== lastDay) { lastDay = todayStr(); render(); } }, 60000);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
