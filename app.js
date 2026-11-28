@@ -108,7 +108,7 @@ const clampInt = (v, lo, hi, fb) => isNumVal(v) ? Math.min(hi, Math.max(lo, Math
 function defaults() {
   return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, sound: true, mode: 'circuits',
     slotVariant: [null, null, null, null], repsOverride: {}, roundsOverride: null, events: {}, dayType: {}, log: {}, tests: {},
-    lastLevelUpDay: 0, levelSnooze: 0, lastBackupAt: null, backupSnoozeUntil: null, session: null };
+    lastLevelUpDay: 0, levelSnooze: 0, lastBackupAt: null, backupSnoozeUntil: null, introSeen: false, session: null };
 }
 function sanitizeSlotEntry(s) {
   if (!isObj(s)) return null;
@@ -218,6 +218,7 @@ function sanitizeState(raw, opts = {}) {
     levelSnooze: clampInt(raw.levelSnooze, 0, 10000, 0),
     lastBackupAt: isValidDateStr(raw.lastBackupAt) ? raw.lastBackupAt : null,
     backupSnoozeUntil: isValidDateStr(raw.backupSnoozeUntil) ? raw.backupSnoozeUntil : null,
+    introSeen: typeof raw.introSeen === 'boolean' ? raw.introSeen : Object.keys(log).length > 0,
     session: dropSession ? null : sanitizeSession(raw.session)
   };
 }
@@ -377,9 +378,72 @@ const stepper = (val, a, extra = '') => `<div class="step"><button data-a="${a}"
 const toggle = (on, a, label) => `<button class="toggle ${on ? 'on' : ''}" data-a="${a}" role="switch" aria-checked="${on}" aria-label="${label}"><i></i></button>`;
 
 // ---------- Home ----------
+function vIntroCard() {
+  const ghostBtn = 'height:44px;border-radius:14px;font-size:15px;background:none;border:1px solid var(--acline);color:var(--tx);font-weight:500';
+  const items = [
+    T('Коло — 4 вправи поспіль, без відпочинку всередині', 'A round is 4 exercises back to back, no rest inside'),
+    T('Відпочинок 30–60 секунд — лише між колами', 'Rest 30–60 seconds, only between rounds'),
+    T('Повторення не змінюються, ростуть кола: <span style="white-space:nowrap">4 → 5 → 6</span>', 'Reps stay the same, rounds grow: <span style="white-space:nowrap">4 → 5 → 6</span>')
+  ];
+  return `<div class="evcard">
+  <div class="row" style="gap:10px">${logo(26)}<span style="font-size:17px;font-weight:600;color:var(--tx)">${T('Як влаштований Bodyloop', 'How Bodyloop works')}</span></div>
+  <div class="col g10">${items.map((txt, i) => `<div class="row" style="align-items:flex-start;gap:12px"><span style="width:22px;height:22px;border-radius:7px;background:var(--ac);color:var(--ink);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px">${i + 1}</span><span style="font-size:14px;line-height:1.45;color:#D5DCC2">${txt}</span></div>`).join('')}</div>
+  <div class="grid2" style="gap:8px"><button class="btn pri" style="height:44px;border-radius:14px;font-size:15px" data-a="introDismiss">${T('Зрозуміло', 'Got it')}</button><button class="btn" style="${ghostBtn}" data-a="openHelp">${T('Детальніше', 'Learn more')}</button></div>
+  </div>`;
+}
+function vHelp() {
+  const p = plan(Math.max(1, curDay()));
+  const shortNames = [
+    T('підтяг.', 'pull-ups'),
+    T('присід.', 'squats'),
+    T('віджим.', 'push-ups'),
+    p.slots[3].id === 'lunge' ? T('випади', 'lunges') : T('присід.', 'squats')
+  ];
+  const numBox = (n, hi) => `<span class="disp" style="width:28px;height:28px;border-radius:9px;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0;${hi ? 'background:var(--ac);color:var(--ink)' : 'background:var(--s2);color:var(--ac)'}">${n}</span>`;
+  const chip = (txt, hi) => `<span style="padding:7px 12px;border-radius:10px;font-size:13px;font-weight:${hi ? '600' : '500'};${hi ? 'background:var(--acbg);color:var(--ac)' : 'background:var(--s2);color:var(--tx)'}">${txt}</span>`;
+  const rules = [
+    [T('Ідеальна техніка.', 'Perfect form.'), T('Втомився й не можеш зробити чисто — не роби.', 'Too tired to do it cleanly? Don’t do it.')],
+    [T('Однаково в кожному колі.', 'Same in every round.'), T('Скільки в першому — стільки й в останньому.', 'As many in the last round as in the first.')],
+    [T('Відпочинок 30–60 секунд.', 'Rest 30–60 seconds.'), T('Дихання вирівнялося — починай наступне коло.', 'Once your breathing settles, start the next round.')]
+  ];
+  const schBase = `<span style="white-space:nowrap">${scheme(S.base)}</span>`;
+  const schTarget = `<span style="white-space:nowrap">${scheme(S.target)}</span>`;
+  const loadText = S.base >= S.target
+    ? T('Повторення не ростуть — ростуть кола. Ти вже на цільовій схемі ' + schBase + '.', 'Reps don’t grow — rounds do. You’re already at your target scheme ' + schBase + '.')
+    : T('Повторення не ростуть — ростуть кола. Старт ' + schBase + '. Після тренування познач, як пройшло: три «легко» поспіль — і Bodyloop запропонує ' + schTarget + '.', 'Reps don’t grow — rounds do. You start at ' + schBase + '. After each workout, rate how it felt: three “easy” in a row and Bodyloop will suggest ' + schTarget + '.');
+  const weekColors = [TYPES.train.c, TYPES.train.c, TYPES.train.c, TYPES.rest.c, TYPES.train.c, TYPES.train.c, TYPES.stretch.c];
+  const legend = [
+    [TYPES.train.c, T('5 тренувань', '5 workouts')],
+    [TYPES.rest.c, T('відпочинок — коли зручно', 'rest — whenever suits you')],
+    [TYPES.stretch.c, T('розтяжка', 'stretch')]
+  ];
+  return `<div class="ov" data-scroll="help"><div class="screen" style="gap:16px">
+  <div class="row between"><button class="ibtn" data-a="closeOv" aria-label="${T('Назад', 'Back')}">${ic('back')}</button><span class="mu" style="font-size:14px;font-weight:500">Bodyloop</span><span style="width:44px"></span></div>
+  <div class="col g10"><h1 class="h1" style="font-size:28px">${T('Як це працює', 'How it works')}</h1><p class="mu" style="margin:0;font-size:16px;line-height:1.5">${T('100 днів кругових тренувань із власною вагою. Щодня те саме — але з кожним етапом кіл стає більше.', '100 days of bodyweight circuit training. The same workout every day, with more rounds at each stage.')}</p></div>
+  <div class="card col g14"><div class="row" style="gap:10px">${numBox(1)}<span style="font-size:16px;font-weight:600">${T('Коло — основа всього', 'The round is everything')}</span></div>
+  <span style="font-size:14px;line-height:1.45;color:#D4D8DF">${T('Чотири вправи поспіль без відпочинку — це одне коло:', 'Four exercises back to back with no rest make one round:')}</span>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">${p.slots.map((s, i) => `<div style="background:var(--s2);border-radius:14px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center"><span class="disp" style="font-size:18px">${s.reps}</span><span class="mu" style="font-size:11px;line-height:1.2">${shortNames[i]}</span></div>`).join('')}</div>
+  <span class="mu" style="font-size:13px;line-height:1.45">${T('З 29-го дня остання вправа — випади. Повторення в усіх колах однакові.', 'From day 29 the last exercise is lunges. Reps are the same in every round.')}</span></div>
+  <div class="card col g14"><div class="row" style="gap:10px">${numBox(2)}<span style="font-size:16px;font-weight:600">${T('Як проходить тренування', 'How a workout goes')}</span></div>
+  <div class="row" style="flex-wrap:wrap;gap:8px">${chip(T('Розминка 5 хв', 'Warm-up 5 min'))}<span style="color:var(--dim)">→</span>${chip(T('Кола', 'Rounds'), true)}<span style="color:var(--dim)">→</span>${chip(T('Заминка', 'Cool-down'))}</div>
+  <span style="font-size:14px;line-height:1.5;color:#D4D8DF">${T('Усередині кола — без пауз. Відпочиваєш лише між колами. Усе тренування — близько 30 хвилин.', 'No breaks inside a round. Rest only between rounds. The whole workout takes about 30 minutes.')}</span></div>
+  <div class="evcard"><div class="row" style="gap:10px">${numBox(3, true)}<span style="font-size:16px;font-weight:600">${T('Три головні правила', 'Three main rules')}</span></div>
+  <div class="col g10">${rules.map((r, i) => `<div class="row" style="align-items:flex-start;gap:10px;font-size:14px;line-height:1.45"><span style="color:var(--ac);font-weight:700;flex-shrink:0">${i + 1}.</span><span style="color:#C9D0B8"><b style="color:var(--tx)">${r[0]}</b> ${r[1]}</span></div>`).join('')}</div></div>
+  <div class="card col g14"><div class="row" style="gap:10px">${numBox(4)}<span style="font-size:16px;font-weight:600">${T('Як росте навантаження', 'How the load grows')}</span></div>
+  <div style="display:grid;grid-template-columns:21fr 21fr 58fr;gap:6px"><div class="col g4" style="background:var(--s2);border-radius:12px;padding:10px 6px;min-width:0"><span class="disp" style="font-size:15px">4</span><span class="mu" style="font-size:11px;line-height:1.2">${T('дні 1–21', 'days 1–21')}</span></div><div class="col g4" style="background:var(--s3);border-radius:12px;padding:10px 6px;min-width:0"><span class="disp" style="font-size:15px">5</span><span class="mu" style="font-size:11px;line-height:1.2">22–42</span></div><div class="col g4" style="background:var(--ac);color:var(--ink);border-radius:12px;padding:10px 10px;min-width:0"><span class="disp" style="font-size:15px">${T('6 кіл', '6 rounds')}</span><span style="font-size:11px;line-height:1.2;color:#222A08;font-weight:500">${T('дні 43–100', 'days 43–100')}</span></div></div>
+  <span style="font-size:14px;line-height:1.5;color:#D4D8DF">${loadText}</span></div>
+  <div class="card col g14"><div class="row" style="gap:10px">${numBox(5)}<span style="font-size:16px;font-weight:600">${T('Тиждень', 'The week')}</span></div>
+  <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">${weekColors.map(c => `<div style="height:34px;border-radius:9px;background:${c}"></div>`).join('')}</div>
+  <div class="row" style="flex-wrap:wrap;gap:8px 14px;font-size:12px;color:var(--mu)">${legend.map(l => `<span class="row" style="gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:${l[0]};flex-shrink:0"></span>${l[1]}</span>`).join('')}</div>
+  <span style="font-size:14px;line-height:1.5;color:#D4D8DF">${T('Програма йде за календарем: пропущений день не зсуває її, а лишається порожньою клітинкою в щоденнику.', 'The program follows the calendar: a missed day doesn’t shift it, it just stays empty in your log.')}</span></div>
+  <div class="card col g14"><div class="row" style="gap:10px">${numBox(6)}<span style="font-size:16px;font-weight:600">${T('Бережи себе', 'Look after yourself')}</span></div>
+  <span style="font-size:14px;line-height:1.5;color:#D4D8DF">${T('Гострий біль — одразу стоп. Захворів — познач «Хворію» і відновлюйся. Важко — візьми полегшений варіант вправи: його робиш удвічі більше разів.', 'Sharp pain means stop right away. If you’re ill, mark “Sick” and recover. If it’s too hard, pick an easier variation and do twice the reps.')}</span></div>
+  <button class="btn pri big" data-a="helpDone">${T('Зрозуміло', 'Got it')}</button>
+  </div></div>`;
+}
 function vHome() {
   const day = curDay();
-  const head = `<div class="row g8">${logo(22)}<span class="disp" style="font-size:16px;letter-spacing:-.02em">body<span style="color:var(--ac)">loop</span></span></div>`;
+  const head = `<div class="row between"><div class="row g8">${logo(22)}<span class="disp" style="font-size:16px;letter-spacing:-.02em">body<span style="color:var(--ac)">loop</span></span></div><button data-a="openHelp" aria-label="${T('Як це працює', 'How it works')}" style="width:44px;height:44px;margin:-4px;padding:4px;background:none;border:none;display:flex;align-items:center;justify-content:center;flex-shrink:0"><span style="width:36px;height:36px;border-radius:50%;background:var(--s1);color:var(--mu);font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center">?</span></button></div>`;
   if (day < 1) {
     return `<div class="screen">${head}<h1 class="h1">${T('Старт через ', 'Starts in ') + daysShort(1 - day)}</h1><p class="mu">${T('Програма почнеться ', 'The program starts on ') + fmtDate(parseD(S.startDate))}. ${T('Дату старту можна змінити в налаштуваннях.', 'You can change the start date in Settings.')}</p></div>`;
   }
@@ -388,6 +452,7 @@ function vHome() {
   let h = `<div class="screen">${head}
   <div class="col g10"><div class="row between" style="align-items:baseline"><h1 class="h1">${T('День', 'Day')} ${day}</h1><span class="mu" style="font-size:14px">${blockName(day)} · ${Math.min(day, 100)} / 100</span></div>
   <div class="bar"><i style="width:${Math.min(100, day)}%"></i></div></div>`;
+  if (S.introSeen !== true) h += vIntroCard();
   h += vCards(day);
   const types = isTestDay(day) ? ['test', 'stretch', 'rest', 'sick'] : ['train', 'stretch', 'rest', 'sick'];
   h += `<div class="col g10"><span class="label">${T('Що сьогодні', 'Today')}</span><div class="seg" style="background:none;padding:0;gap:6px">${types.map(t => `<button class="${t === type ? 'on' : ''}" data-a="setType" data-t="${t}" style="height:60px;flex-direction:column;display:flex;align-items:center;justify-content:center;gap:6px;${t === type ? '' : 'background:var(--s1);border:1px solid var(--s2)'}"><span class="dot" style="background:${TYPES[t].c}"></span>${L(TYPES[t].l)}</button>`).join('')}</div></div>`;
@@ -695,7 +760,8 @@ function vSettings() {
   <span class="label" style="padding:0 4px">${T('Мова', 'Language')}</span>
   <div class="seg">${[['uk', 'Українська'], ['en', 'English']].map(l => `<button class="${LANG === l[0] ? 'on' : ''}" data-a="setLang" data-l="${l[0]}" lang="${l[0]}">${l[1]}</button>`).join('')}</div>
   <span class="label" style="padding:8px 4px 0">${T('Програма', 'Program')}</span>
-  <div class="list"><div class="li"><span class="grow">${T('Дата старту', 'Start date')}</span><input type="date" data-f="startDate" value="${esc(S.startDate)}" class="inp" style="width:auto;padding:6px 10px" lang="${LANG}"></div>
+  <div class="list"><button class="li" data-a="openHelp"><span class="grow">${T('Як це працює', 'How it works')}</span><span class="mu">${ic('chev', 16)}</span></button>
+  <div class="li"><span class="grow">${T('Дата старту', 'Start date')}</span><input type="date" data-f="startDate" value="${esc(S.startDate)}" class="inp" style="width:auto;padding:6px 10px" lang="${LANG}"></div>
   <div class="li"><span class="grow">${T('Сьогодні', 'Today')}</span><span class="mu">${dayWord(curDay())}</span></div></div>
   <span class="label" style="padding:8px 4px 0">${T('Повторення · співвідношення 1-2-2-2', 'Reps · ratio 1-2-2-2')}</span>
   <div class="list"><div class="li"><span class="grow">${T('Поточна база', 'Current base')}<br><span class="mu xs">${scheme(S.base)}${Object.keys(S.repsOverride).length ? T(' · є ручні правки', ' · custom reps active') : ''}</span></span>${stepper(S.base, 'setBase')}</div>
@@ -710,7 +776,7 @@ function vSettings() {
   ${backupSnap ? `<button class="li" data-a="restoreBackupOpen"><span class="grow">${T('Відновити попередню копію', 'Restore previous backup')}<br><span class="mu xs">${T('Від ', 'From ') + fmtDate(parseD(backupSnap.savedAt))}</span></span><span class="mu">${ic('chev', 16)}</span></button>` : ''}
   <button class="li" data-a="resetOpen" style="color:var(--cor);font-weight:500">${T('Почати програму заново', 'Restart the program')}</button></div>
   <span class="mu sm" style="padding:0 4px;line-height:1.5">${T('Усі дані зберігаються лише на цьому пристрої', 'All data stays on this device only')}${storageOk ? '' : T(' — <b style="color:var(--cor)">але зараз браузер не дає їх зберігати</b>', ' — <b style="color:var(--cor)">but the browser is not letting it save right now</b>')}. ${T('Час від часу роби експорт, щоб не втратити щоденник.', 'Export from time to time so you don’t lose your log.')}</span>
-  <span class="mu xs" style="padding:0 4px">Bodyloop · v1.1</span></div>`;
+  <span class="mu xs" style="padding:0 4px">Bodyloop · v1.2</span></div>`;
 }
 function exportJson() { return JSON.stringify(Object.assign({}, S, { session: null })); }
 function canWebShare() { return typeof navigator !== 'undefined' && typeof navigator.share === 'function'; }
@@ -749,6 +815,7 @@ function render() {
   else if (ui.overlay === 'editor') h += vEditor();
   else if (ui.overlay === 'stretch') h += vStretch();
   else if (ui.overlay === 'test') h += vTest();
+  else if (ui.overlay === 'help') h += vHelp();
   if (ui.sheet) {
     const k = ui.sheet.kind;
     const inner = k === 'variant' ? vVariantSheet() : k === 'log' ? vLogSheet() : k === 'day' ? vDaySheet() : k === 'export' ? vExportSheet() : k === 'import' ? vImportSheet() : vConfirmSheet();
@@ -777,6 +844,9 @@ const A = {
   },
   startWorkout: () => { ui.sheet = null; startWorkout(); return false; },
   openEditor: () => { ui.overlay = 'editor'; },
+  openHelp: () => { ui.overlay = 'help'; },
+  introDismiss: () => { S.introSeen = true; },
+  helpDone: () => { S.introSeen = true; ui.overlay = null; },
   closeOv: () => { ui.overlay = null; },
   openVariant: d => { ui.sheet = { kind: 'variant', slot: +d.s }; },
   vSel: d => { S.slotVariant[ui.sheet.slot] = d.id; },
@@ -873,7 +943,7 @@ const A = {
     ui.sheet = null; toast(T('Попередню копію відновлено', 'Previous backup restored'));
   },
   resetOpen: () => { confirmSheet({ title: () => T('Почати заново?', 'Start over?'), text: () => T('Щоденник, заміри й налаштування буде видалено. Автоматично збережемо аварійну копію в Налаштуваннях.', 'Your log, check-ins and settings will be deleted. An emergency backup will be kept in Settings.'), yes: 'resetDo', yesL: () => T('Видалити й почати', 'Delete and restart'), danger: true }); return false; },
-  resetDo: () => { saveEmergencyBackup(); const lang = S.lang; S = defaults(); S.lang = lang; ui.sheet = null; ui.tab = 'home'; toast(T('Програму почато заново', 'Program restarted')); }
+  resetDo: () => { saveEmergencyBackup(); const lang = S.lang, introSeen = S.introSeen; S = defaults(); S.lang = lang; S.introSeen = introSeen; ui.sheet = null; ui.tab = 'home'; toast(T('Програму почато заново', 'Program restarted')); }
 };
 const backupFilename = () => 'bodyloop-' + todayStr() + '.json';
 function markBackedUp() { S.lastBackupAt = todayStr(); S.backupSnoozeUntil = null; save(); }
