@@ -20,12 +20,15 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.2.3';
+const VERSION = '1.2.4';
 const KEY = 'bodyloop.v1';
 const BACKUP_KEY = 'bodyloop.v1.backup';
 const IDB_NAME = 'bodyloop';
 const IDB_STORE = 'kv';
 const MAX_WK_DUR = 3 * 3600;
+function track(name, data) {
+  try { if (window.umami && typeof window.umami.track === 'function') window.umami.track(name, data); } catch (e) {}
+}
 const RATIO = [1, 2, 2, 2];
 const PROG = { uk: 'За програмою', en: 'Program default' };
 const EASY = { uk: 'Полегшений · повторень ×2', en: 'Easier · reps ×2' };
@@ -550,7 +553,7 @@ function startWorkout() {
   const vObj = s => { const v = variantOf(s.slot, s.id); return { slot: s.slot, id: s.id, nObj: v.n, hintObj: v.hint, unitObj: v.unit || null, reps: s.reps }; };
   S.session = { day, mode: p.mode, rounds: p.rounds, slots: p.slots.map(vObj), tech: p.tech ? p.tech.id : null, steps, idx: 0, reps: steps[0].t, done: {},
     phase: p.warmup ? 'warmup' : 'work', phaseEnd: p.warmup ? Date.now() + 300000 : 0, phaseTotal: 300, startedAt: Date.now(), rest: p.rest };
-  ui.rating = null; ui.overlay = 'workout'; save(); unlockAudio(); wakeLock(); render(); syncTimer();
+  ui.rating = null; ui.overlay = 'workout'; save(); unlockAudio(); wakeLock(); track('workout_start', { day, mode: p.mode, rounds: p.rounds }); render(); syncTimer();
 }
 function restAfter(i) {
   const ss = S.session;
@@ -638,7 +641,7 @@ function finishWorkout() {
   const total = Object.values(ss.done).reduce((a, b) => a + b, 0);
   S.log[ss.day] = { type: 'train', done: true, mode: ss.mode, rounds: ss.rounds, total, dur: Math.round(wkElapsed(ss)), rating: ui.rating,
     slots: ss.slots.map(s => ({ id: s.id, nObj: s.nObj, reps: s.reps })), date: dstr(dateOf(ss.day)) };
-  S.session = null; ui.overlay = null; syncTimer(); releaseWake(); suspendAudio(); save(); toast(T('Збережено в щоденник', 'Saved to log')); render();
+  S.session = null; ui.overlay = null; syncTimer(); releaseWake(); suspendAudio(); save(); track('workout_done', { day: ss.day, mode: ss.mode, rounds: ss.rounds, rating: ui.rating }); toast(T('Збережено в щоденник', 'Saved to log')); render();
 }
 
 // ---------- Editor, variants, manual log ----------
@@ -860,9 +863,9 @@ const A = {
   },
   startWorkout: () => { ui.sheet = null; startWorkout(); return false; },
   openEditor: () => { ui.overlay = 'editor'; },
-  openHelp: () => { ui.overlay = 'help'; },
-  introDismiss: () => { S.introSeen = true; },
-  helpDone: () => { S.introSeen = true; ui.overlay = null; },
+  openHelp: () => { ui.overlay = 'help'; track('help_open'); },
+  introDismiss: () => { if (!S.introSeen) track('intro_dismiss', { via: 'card' }); S.introSeen = true; },
+  helpDone: () => { if (!S.introSeen) track('intro_dismiss', { via: 'help' }); S.introSeen = true; ui.overlay = null; },
   closeOv: () => { ui.overlay = null; },
   openVariant: d => { ui.sheet = { kind: 'variant', slot: +d.s }; },
   vSel: d => { S.slotVariant[ui.sheet.slot] = d.id; },
@@ -879,12 +882,12 @@ const A = {
   lgRounds: d => { ui.sheet.rounds = Math.max(1, ui.sheet.rounds + +d.d); },
   lgReps: d => { ui.sheet.reps[+d.s] = Math.max(0, ui.sheet.reps[+d.s] + +d.d); },
   lgRate: d => { ui.sheet.rating = d.r; },
-  lgSave: () => { const Lg = ui.sheet, ex = S.log[Lg.day] || {}; S.log[Lg.day] = { type: 'train', done: true, manual: !ex.dur, mode: ex.mode || S.mode, rounds: Lg.rounds, total: logSheetTotal(Lg), dur: ex.dur || 0, rating: Lg.rating, slots: Lg.names.map((n, i) => ({ nObj: n, reps: Lg.reps[i] })), date: dstr(dateOf(Lg.day)) }; ui.sheet = null; ui.overlay = null; toast(T('Записано', 'Logged')); },
+  lgSave: () => { const Lg = ui.sheet, ex = S.log[Lg.day] || {}; const isNew = !ex.done; S.log[Lg.day] = { type: 'train', done: true, manual: !ex.dur, mode: ex.mode || S.mode, rounds: Lg.rounds, total: logSheetTotal(Lg), dur: ex.dur || 0, rating: Lg.rating, slots: Lg.names.map((n, i) => ({ nObj: n, reps: Lg.reps[i] })), date: dstr(dateOf(Lg.day)) }; if (isNew) track('workout_log_manual', { day: Lg.day, rating: Lg.rating }); ui.sheet = null; ui.overlay = null; toast(T('Записано', 'Logged')); },
   markDay: d => { S.log[curDay()] = { type: d.t, done: false, date: todayStr() }; toast(T('Позначено в щоденнику', 'Marked in log')); },
   clearDay: d => { delete S.log[+d.day]; ui.sheet = null; },
   openStretch: () => { ui.stretchDone = {}; ui.overlay = 'stretch'; },
   stTick: d => { ui.stretchDone[d.i] = !ui.stretchDone[d.i]; },
-  stretchDone: () => { S.log[curDay()] = { type: 'stretch', done: true, date: todayStr() }; ui.overlay = null; toast(T('Розтяжку записано', 'Stretch logged')); },
+  stretchDone: () => { const day = curDay(); S.log[day] = { type: 'stretch', done: true, date: todayStr() }; track('stretch_done', { day }); ui.overlay = null; toast(T('Розтяжку записано', 'Stretch logged')); },
   openTest: d => { openTest(d.cp); return false; },
   tsStep: d => { const t = TESTS.find(x => x.k === d.k); ui.testVals[d.k] = Math.max(0, Math.round((Number(ui.testVals[d.k] || 0) + t.step * d.d) * 10) / 10); },
   tsSave: () => {
@@ -896,6 +899,7 @@ const A = {
     S.tests[ui.testCp] = clean;
     const day = curDay();
     if (isTestDay(day) && cpForDay(day) === ui.testCp) S.log[day] = { type: 'test', done: true, date: todayStr() };
+    track('test_saved', { checkpoint: ui.testCp });
     ui.overlay = null; toast(T('Результати збережено', 'Results saved'));
   },
   openDay: d => { ui.sheet = { kind: 'day', day: +d.day }; },
@@ -908,7 +912,7 @@ const A = {
   evUndo: d => { const e = S.events[d.id]; if (d.id === 'sets' && e && e.status === 'accepted') S.mode = 'circuits'; delete S.events[d.id]; },
   backToCircuits: d => { S.mode = 'circuits'; S.events[d.id] = { status: 'declined', day: curDay() }; },
   techOff: d => { S.events[d.id] = { status: 'declined', day: curDay() }; },
-  levelUp: () => { S.base = Math.min(S.base + 1, 50); S.repsOverride = {}; S.lastLevelUpDay = curDay(); toast(T('Нова схема: ', 'New scheme: ') + scheme(S.base)); },
+  levelUp: () => { S.base = Math.min(S.base + 1, 50); S.repsOverride = {}; S.lastLevelUpDay = curDay(); track('level_up', { base: S.base }); toast(T('Нова схема: ', 'New scheme: ') + scheme(S.base)); },
   levelSnooze: () => { S.levelSnooze = curDay(); },
   wkReps: d => { unlockAudio(); S.session.reps = Math.max(0, S.session.reps + +d.d); },
   stepDone: () => { unlockAudio(); stepDone(); return false; },
@@ -919,7 +923,7 @@ const A = {
   finishWorkout: () => { if (!ui.rating) return false; finishWorkout(); return false; },
   wkClose: () => { confirmSheet({ title: () => T('Перервати тренування?', 'Stop the workout?'), text: () => T('Зроблені підходи не збережуться. Можна повернутися й продовжити.', 'Completed sets won’t be saved. You can go back and continue.'), yes: 'wkAbort', yesL: () => T('Перервати', 'Stop'), noL: () => T('Продовжити', 'Continue'), danger: true }); return false; },
   wkAbort: () => { S.session = null; ui.overlay = null; ui.sheet = null; syncTimer(); releaseWake(); suspendAudio(); },
-  setLang: d => { S.lang = d.l; },
+  setLang: d => { if (S.lang !== d.l) track('lang_switch', { lang: d.l }); S.lang = d.l; },
   setBase: d => { S.base = Math.min(50, Math.max(1, S.base + +d.d)); S.repsOverride = {}; if (S.target < S.base) S.target = S.base; },
   setTarget: d => { S.target = Math.min(50, Math.max(S.base, S.target + +d.d)); },
   setSound: () => { S.sound = !S.sound; if (S.sound) { unlockAudio(); beep(); } },
@@ -927,7 +931,7 @@ const A = {
   expShare: () => { shareBackup(); return false; },
   backupNow: () => { if (canWebShare()) { shareBackup(); return false; } ui.sheet = { kind: 'export' }; },
   backupSnooze: () => { S.backupSnoozeUntil = addDaysStr(todayStr(), 7); },
-  expCopy: () => { const el = document.getElementById('exp'); const t = el ? el.value : exportJson(); try { navigator.clipboard.writeText(t).then(() => { markBackedUp(); toast(T('Скопійовано', 'Copied')); render(); }, () => { selectExp(); }); } catch (e) { selectExp(); } return false; },
+  expCopy: () => { const el = document.getElementById('exp'); const t = el ? el.value : exportJson(); try { navigator.clipboard.writeText(t).then(() => { markBackedUp('copy'); toast(T('Скопійовано', 'Copied')); render(); }, () => { selectExp(); }); } catch (e) { selectExp(); } return false; },
   expFile: () => { const el = document.getElementById('exp'); downloadBackup(el ? el.value : exportJson(), backupFilename()); return false; },
   importOpen: () => { ui.impText = ''; ui.sheet = { kind: 'import' }; },
   impDo: () => {
@@ -962,7 +966,7 @@ const A = {
   resetDo: () => { saveEmergencyBackup(); const lang = S.lang, introSeen = S.introSeen; S = defaults(); S.lang = lang; S.introSeen = introSeen; ui.sheet = null; ui.tab = 'home'; window.scrollTo(0, 0); toast(T('Програму почато заново', 'Program restarted')); }
 };
 const backupFilename = () => 'bodyloop-' + todayStr() + '.json';
-function markBackedUp() { S.lastBackupAt = todayStr(); S.backupSnoozeUntil = null; save(); }
+function markBackedUp(method) { S.lastBackupAt = todayStr(); S.backupSnoozeUntil = null; save(); if (method) track('backup_saved', { method }); }
 function downloadBackup(json, fname) {
   try {
     const blob = new Blob([json], { type: 'application/json' });
@@ -970,7 +974,7 @@ function downloadBackup(json, fname) {
     const a = document.createElement('a');
     a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    markBackedUp(); toast(T('Файл збережено', 'File saved')); render();
+    markBackedUp('file'); toast(T('Файл збережено', 'File saved')); render();
   } catch (e) {
     toast(T('Не вийшло — скопіюй текст', 'Didn’t work — copy the text'));
   }
@@ -987,7 +991,7 @@ function shareBackup() {
   } catch (e) {}
   try {
     Promise.resolve(navigator.share(payload)).then(() => {
-      markBackedUp(); toast(T('Копію збережено', 'Backup saved')); render();
+      markBackedUp('share'); toast(T('Копію збережено', 'Backup saved')); render();
     }, err => {
       if (err && err.name === 'AbortError') return;
       downloadBackup(json, fname);
@@ -1137,5 +1141,9 @@ if (backupSnap) {
     }
   });
 }
+window.addEventListener('load', () => {
+  const standalone = !!(navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches));
+  track('pwa_open', { standalone, lang: S.lang, day: Math.max(0, curDay()) });
+});
 render();
 if (S.session) { wakeLock(); syncTimer(); }
