@@ -20,6 +20,7 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
+const VERSION = '1.2.1';
 const KEY = 'bodyloop.v1';
 const BACKUP_KEY = 'bodyloop.v1.backup';
 const IDB_NAME = 'bodyloop';
@@ -776,7 +777,7 @@ function vSettings() {
   ${backupSnap ? `<button class="li" data-a="restoreBackupOpen"><span class="grow">${T('Відновити попередню копію', 'Restore previous backup')}<br><span class="mu xs">${T('Від ', 'From ') + fmtDate(parseD(backupSnap.savedAt))}</span></span><span class="mu">${ic('chev', 16)}</span></button>` : ''}
   <button class="li" data-a="resetOpen" style="color:var(--cor);font-weight:500">${T('Почати програму заново', 'Restart the program')}</button></div>
   <span class="mu sm" style="padding:0 4px;line-height:1.5">${T('Усі дані зберігаються лише на цьому пристрої', 'All data stays on this device only')}${storageOk ? '' : T(' — <b style="color:var(--cor)">але зараз браузер не дає їх зберігати</b>', ' — <b style="color:var(--cor)">but the browser is not letting it save right now</b>')}. ${T('Час від часу роби експорт, щоб не втратити щоденник.', 'Export from time to time so you don’t lose your log.')}</span>
-  <span class="mu xs" style="padding:0 4px">Bodyloop · v1.2</span></div>`;
+  <span class="mu xs" style="padding:0 4px">Bodyloop · v${VERSION}</span></div>`;
 }
 function exportJson() { return JSON.stringify(Object.assign({}, S, { session: null })); }
 function canWebShare() { return typeof navigator !== 'undefined' && typeof navigator.share === 'function'; }
