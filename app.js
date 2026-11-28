@@ -20,7 +20,33 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.2.4';
+const VERSION = '1.2.5';
+const CHANGELOG = [
+  { v: '1.2.5', d: '2026-11-29', items: [
+    { uk: 'Історія змін («Що нового») прямо біля версії в Налаштуваннях', en: 'In-app “What’s new” changelog next to the version in Settings' }
+  ] },
+  { v: '1.2.4', d: '2026-11-29', items: [
+    { uk: 'Анонімна статистика відвідувань без cookies (дані тренувань лишаються лише на пристрої)', en: 'Anonymous cookie-free usage analytics (workout data stays on-device only)' }
+  ] },
+  { v: '1.2.3', d: '2026-11-29', items: [
+    { uk: 'Оптимізація: тости не скидають фокус і клавіатуру, таймер працює лише під час тренування', en: 'Optimizations: toasts keep input focus, workout timer runs only during workouts' },
+    { uk: 'Швидший офлайн-фолбек на слабкому інтернеті (таймаут 2 с) і збереження скролу в розтяжці', en: 'Faster offline fallback on flaky networks (2 s timeout) and preserved scroll in Stretch' }
+  ] },
+  { v: '1.2.2', d: '2026-11-29', items: [
+    { uk: 'Прибрано блимання шторки при зміні вправ і повторень', en: 'Fixed bottom sheet flicker when switching exercises or reps' }
+  ] },
+  { v: '1.2.1', d: '2026-11-28', items: [
+    { uk: 'Вимкнено випадковий зум на iPhone при швидких натисканнях «+» / «−»', en: 'Disabled accidental iOS zoom on rapid “+” / “−” taps' },
+    { uk: 'Миттєві оновлення PWA без 10-хвилинної затримки кешу', en: 'Faster PWA updates without 10-minute HTTP cache delay' }
+  ] },
+  { v: '1.2.0', d: '2026-11-28', items: [
+    { uk: 'Вступна картка на Головній та екран «Як це працює» (кнопка «?»)', en: 'Home intro card and full “How it works” screen (“?” button)' },
+    { uk: 'Дзеркало в IndexedDB, 1-тап бекап в iCloud / Telegram, нагадування й аварійне відновлення', en: 'IndexedDB mirror, 1-tap share backup (iCloud / Telegram), reminders, and safety restore' }
+  ] },
+  { v: '1.1.0', d: '2026-11-28', items: [
+    { uk: 'Перший реліз Bodyloop PWA: 100-денна програма, таймер, щоденник і контрольні заміри', en: 'Initial Bodyloop PWA release: 100-day program, timer, log, and check-ins' }
+  ] }
+];
 const KEY = 'bodyloop.v1';
 const BACKUP_KEY = 'bodyloop.v1.backup';
 const IDB_NAME = 'bodyloop';
@@ -784,7 +810,12 @@ function vSettings() {
   ${backupSnap ? `<button class="li" data-a="restoreBackupOpen"><span class="grow">${T('Відновити попередню копію', 'Restore previous backup')}<br><span class="mu xs">${T('Від ', 'From ') + fmtDate(parseD(backupSnap.savedAt))}</span></span><span class="mu">${ic('chev', 16)}</span></button>` : ''}
   <button class="li" data-a="resetOpen" style="color:var(--cor);font-weight:500">${T('Почати програму заново', 'Restart the program')}</button></div>
   <span class="mu sm" style="padding:0 4px;line-height:1.5">${T('Усі дані зберігаються лише на цьому пристрої', 'All data stays on this device only')}${storageOk ? '' : T(' — <b style="color:var(--cor)">але зараз браузер не дає їх зберігати</b>', ' — <b style="color:var(--cor)">but the browser is not letting it save right now</b>')}. ${T('Час від часу роби експорт, щоб не втратити щоденник.', 'Export from time to time so you don’t lose your log.')}</span>
-  <span class="mu xs" style="padding:0 4px">Bodyloop · v${VERSION}</span></div>`;
+  <button data-a="changelogOpen" class="row" style="min-height:44px;padding:0 4px;background:none;border:none;color:var(--mu);font-size:13px;gap:6px;align-self:flex-start"><span>Bodyloop · v${VERSION}</span><span>·</span><span style="color:var(--ac);font-weight:500">${T('Що нового', 'What’s new')}</span></button></div>`;
+}
+function vChangelogSheet() {
+  return `<div class="grab"></div><div class="row between"><span class="disp" style="font-size:22px">${T('Що нового', 'What’s new')}</span><span class="badge">v${VERSION}</span></div>
+  <div class="col g10">${CHANGELOG.map((r, idx) => `<div class="planbox col g8" style="${idx === 0 ? 'background:var(--acbg);box-shadow:inset 0 0 0 1px var(--acline)' : ''}"><div class="row between"><span class="disp" style="font-size:15px;${idx === 0 ? 'color:var(--ac)' : ''}">v${r.v}</span><span class="mu xs">${fmtDate(parseD(r.d))}</span></div><div class="col g4">${r.items.map(it => `<span style="font-size:14px;line-height:1.45;color:${idx === 0 ? '#D5DCC2' : 'var(--tx)'}">· ${L(it)}</span>`).join('')}</div></div>`).join('')}</div>
+  <button class="btn sec" data-a="closeSheet">${T('Закрити', 'Close')}</button>`;
 }
 function exportJson() { return JSON.stringify(Object.assign({}, S, { session: null })); }
 function canWebShare() { return typeof navigator !== 'undefined' && typeof navigator.share === 'function'; }
@@ -831,7 +862,7 @@ function render() {
   lastSheetKey = curSheetKey;
   if (ui.sheet) {
     const k = ui.sheet.kind;
-    const inner = k === 'variant' ? vVariantSheet() : k === 'log' ? vLogSheet() : k === 'day' ? vDaySheet() : k === 'export' ? vExportSheet() : k === 'import' ? vImportSheet() : vConfirmSheet();
+    const inner = k === 'variant' ? vVariantSheet() : k === 'log' ? vLogSheet() : k === 'day' ? vDaySheet() : k === 'export' ? vExportSheet() : k === 'import' ? vImportSheet() : k === 'changelog' ? vChangelogSheet() : vConfirmSheet();
     h += `<div class="shw${sheetNoAnim}" data-a="sheetBg"><div class="sheet${sheetNoAnim}" role="dialog" aria-modal="true">${inner}</div></div>`;
   }
   document.getElementById('app').innerHTML = h;
@@ -928,6 +959,7 @@ const A = {
   setTarget: d => { S.target = Math.min(50, Math.max(S.base, S.target + +d.d)); },
   setSound: () => { S.sound = !S.sound; if (S.sound) { unlockAudio(); beep(); } },
   exportOpen: () => { ui.sheet = { kind: 'export' }; },
+  changelogOpen: () => { ui.sheet = { kind: 'changelog' }; },
   expShare: () => { shareBackup(); return false; },
   backupNow: () => { if (canWebShare()) { shareBackup(); return false; } ui.sheet = { kind: 'export' }; },
   backupSnooze: () => { S.backupSnoozeUntil = addDaysStr(todayStr(), 7); },

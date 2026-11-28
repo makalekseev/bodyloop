@@ -3,6 +3,11 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.2.5] — 2026-11-29
+
+### Added
+- In-app **What’s new** (`Що нового`) changelog bottom sheet accessible directly next to the version label in Settings (offline-ready, `uk`/`en`).
+
 ## [1.2.4] — 2026-11-29
 
 ### Added
