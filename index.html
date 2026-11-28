@@ -14,7 +14,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;700;800&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;700;800&display=swap"></noscript>
 <style>
 :root{--bg:#0D0E10;--s1:#17191C;--s2:#22252A;--s3:#2A2E34;--line:#2C3036;--tx:#F3F4F6;--mu:#A0A6B0;--dim:#8A909A;--ac:#C6F432;--ink:#0D0E10;--teal:#5EEAD4;--pur:#B9A6FF;--cor:#FF7A6B;--acbg:#1E2410;--acline:#4A5A1A;
 --disp:Unbounded,system-ui,-apple-system,sans-serif;--body:Inter,system-ui,-apple-system,sans-serif}
@@ -87,6 +88,7 @@ textarea.inp{min-height:140px;font-family:ui-monospace,Menlo,monospace;font-size
 </head>
 <body>
 <div id="app"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <noscript>Bodyloop потребує JavaScript.</noscript>
 <script src="app.js"></script>
 </body>

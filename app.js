@@ -20,7 +20,7 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.2.2';
+const VERSION = '1.2.3';
 const KEY = 'bodyloop.v1';
 const BACKUP_KEY = 'bodyloop.v1.backup';
 const IDB_NAME = 'bodyloop';
@@ -291,11 +291,15 @@ function load() {
   return defaults();
 }
 let storageOk = true;
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); storageOk = true; } catch (e) { storageOk = false; }
+let lastSavedJson = null;
+function save(force) {
+  const json = JSON.stringify(S);
+  if (!force && json === lastSavedJson) return;
+  lastSavedJson = json;
+  try { localStorage.setItem(KEY, json); storageOk = true; } catch (e) { storageOk = false; }
   idbPut('state', S);
 }
-const ui = { tab: 'home', overlay: null, sheet: null, postpone: null, rating: null, stretchDone: {}, testCp: null, testVals: null, impText: '', toast: null };
+const ui = { tab: 'home', overlay: null, sheet: null, postpone: null, rating: null, stretchDone: {}, testCp: null, testVals: null, impText: '' };
 
 // ---------- Plan logic ----------
 const roundsFor = day => day < 22 ? 4 : day < 43 ? 5 : 6;
@@ -546,7 +550,7 @@ function startWorkout() {
   const vObj = s => { const v = variantOf(s.slot, s.id); return { slot: s.slot, id: s.id, nObj: v.n, hintObj: v.hint, unitObj: v.unit || null, reps: s.reps }; };
   S.session = { day, mode: p.mode, rounds: p.rounds, slots: p.slots.map(vObj), tech: p.tech ? p.tech.id : null, steps, idx: 0, reps: steps[0].t, done: {},
     phase: p.warmup ? 'warmup' : 'work', phaseEnd: p.warmup ? Date.now() + 300000 : 0, phaseTotal: 300, startedAt: Date.now(), rest: p.rest };
-  ui.rating = null; ui.overlay = 'workout'; save(); unlockAudio(); wakeLock(); render();
+  ui.rating = null; ui.overlay = 'workout'; save(); unlockAudio(); wakeLock(); render(); syncTimer();
 }
 function restAfter(i) {
   const ss = S.session;
@@ -634,7 +638,7 @@ function finishWorkout() {
   const total = Object.values(ss.done).reduce((a, b) => a + b, 0);
   S.log[ss.day] = { type: 'train', done: true, mode: ss.mode, rounds: ss.rounds, total, dur: Math.round(wkElapsed(ss)), rating: ui.rating,
     slots: ss.slots.map(s => ({ id: s.id, nObj: s.nObj, reps: s.reps })), date: dstr(dateOf(ss.day)) };
-  S.session = null; ui.overlay = null; releaseWake(); save(); toast(T('Збережено в щоденник', 'Saved to log')); render();
+  S.session = null; ui.overlay = null; syncTimer(); releaseWake(); suspendAudio(); save(); toast(T('Збережено в щоденник', 'Saved to log')); render();
 }
 
 // ---------- Editor, variants, manual log ----------
@@ -689,7 +693,7 @@ function vLogSheet() {
 
 // ---------- Stretch & test ----------
 function vStretch() {
-  return `<div class="ov"><div class="screen"><div class="row between"><button class="ibtn" data-a="closeOv" aria-label="${T('Назад', 'Back')}">${ic('back')}</button><span class="mu" style="font-size:14px">${T('День', 'Day')} ${curDay()}</span><span style="width:44px"></span></div>
+  return `<div class="ov" data-scroll="stretch"><div class="screen"><div class="row between"><button class="ibtn" data-a="closeOv" aria-label="${T('Назад', 'Back')}">${ic('back')}</button><span class="mu" style="font-size:14px">${T('День', 'Day')} ${curDay()}</span><span style="width:44px"></span></div>
   <h1 class="h1" style="font-size:26px">${T('Розтяжка', 'Stretch')}</h1><span class="mu">${T('Позначай вправи по ходу. Без ривків, дихання рівне.', 'Tick off each exercise as you go. No bouncing, breathe evenly.')}</span>
   <div class="col g8">${STRETCH.map((s, i) => { const d = ui.stretchDone[i]; return `<button data-a="stTick" data-i="${i}" class="row" style="min-height:58px;padding:0 16px;border-radius:18px;border:none;text-align:left;width:100%;${d ? 'background:var(--acbg)' : 'background:var(--s1)'}"><span style="width:24px;height:24px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;${d ? 'background:var(--ac);color:var(--ink)' : 'border:2px solid var(--line)'}">${d ? ic('check', 14, 3) : ''}</span><span class="grow" style="font-size:15px">${L(s[0])}</span><span class="mu">${L(s[1])}</span></button>`; }).join('')}</div>
   <div style="flex:1"></div><button class="btn pri big" data-a="stretchDone">${T('Готово', 'Done')}</button></div></div>`;
@@ -803,7 +807,7 @@ function vTabbar() {
   const t = [['home', T('Головна', 'Home'), 'home'], ['diary', T('Щоденник', 'Log'), 'cal'], ['progress', T('Прогрес', 'Progress'), 'chart'], ['settings', T('Налаштування', 'Settings'), 'gear']];
   return `<nav class="tabbar"><div class="in">${t.map(x => `<button class="tab ${ui.tab === x[0] ? 'on' : ''}" data-a="tab" data-t="${x[0]}" ${ui.tab === x[0] ? 'aria-current="page"' : ''}>${ic(x[2], 24)}${x[1]}</button>`).join('')}</div></nav>`;
 }
-let lastSheetKey = null, lastToast = null;
+let lastSheetKey = null;
 function render() {
   LANG = S.lang === 'en' ? 'en' : 'uk';
   document.documentElement.lang = LANG;
@@ -819,28 +823,33 @@ function render() {
   else if (ui.overlay === 'test') h += vTest();
   else if (ui.overlay === 'help') h += vHelp();
   const curSheetKey = ui.sheet ? ui.sheet.kind + ':' + (ui.sheet.slot != null ? ui.sheet.slot : ui.sheet.day != null ? ui.sheet.day : '') : null;
-  const sheetNoAnim = curSheetKey && curSheetKey === lastSheetKey ? ' noanim' : '';
+  const sameSheet = !!curSheetKey && curSheetKey === lastSheetKey;
+  const sheetNoAnim = sameSheet ? ' noanim' : '';
   lastSheetKey = curSheetKey;
   if (ui.sheet) {
     const k = ui.sheet.kind;
     const inner = k === 'variant' ? vVariantSheet() : k === 'log' ? vLogSheet() : k === 'day' ? vDaySheet() : k === 'export' ? vExportSheet() : k === 'import' ? vImportSheet() : vConfirmSheet();
     h += `<div class="shw${sheetNoAnim}" data-a="sheetBg"><div class="sheet${sheetNoAnim}" role="dialog" aria-modal="true">${inner}</div></div>`;
   }
-  const toastNoAnim = ui.toast && ui.toast === lastToast ? ' noanim' : '';
-  lastToast = ui.toast;
-  if (ui.toast) h += `<div class="toast${toastNoAnim}" role="status">${ui.toast}</div>`;
   document.getElementById('app').innerHTML = h;
   document.querySelectorAll('[data-scroll]').forEach(el => { if (keep[el.dataset.scroll]) el.scrollTop = keep[el.dataset.scroll]; });
-  const ns = document.querySelector('.sheet'); if (ns && sheetTop) ns.scrollTop = sheetTop;
+  const ns = document.querySelector('.sheet'); if (ns && sameSheet && sheetTop) ns.scrollTop = sheetTop;
   document.body.style.overflow = ui.overlay || ui.sheet ? 'hidden' : '';
 }
 let toastT;
-function toast(t) { ui.toast = t; clearTimeout(toastT); toastT = setTimeout(() => { ui.toast = null; render(); }, 1800); }
+function toast(t) {
+  const el = document.getElementById('toast');
+  clearTimeout(toastT);
+  if (!el) return;
+  if (!t) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="toast">${esc(t)}</div>`;
+  toastT = setTimeout(() => { el.innerHTML = ''; }, 1800);
+}
 function confirmSheet(o) { ui.sheet = Object.assign({ kind: 'confirm' }, o); render(); }
 
 // ---------- Actions ----------
 const A = {
-  tab: d => { ui.tab = d.t; ui.postpone = null; window.scrollTo(0, 0); },
+  tab: d => { if (ui.tab === d.t && !ui.postpone) return false; ui.tab = d.t; ui.postpone = null; window.scrollTo(0, 0); },
   setType: d => {
     const day = curDay(), log = S.log[day];
     if (log && log.type !== d.t) {
@@ -909,7 +918,7 @@ const A = {
   rate: d => { ui.rating = d.r; },
   finishWorkout: () => { if (!ui.rating) return false; finishWorkout(); return false; },
   wkClose: () => { confirmSheet({ title: () => T('Перервати тренування?', 'Stop the workout?'), text: () => T('Зроблені підходи не збережуться. Можна повернутися й продовжити.', 'Completed sets won’t be saved. You can go back and continue.'), yes: 'wkAbort', yesL: () => T('Перервати', 'Stop'), noL: () => T('Продовжити', 'Continue'), danger: true }); return false; },
-  wkAbort: () => { S.session = null; ui.overlay = null; ui.sheet = null; releaseWake(); },
+  wkAbort: () => { S.session = null; ui.overlay = null; ui.sheet = null; syncTimer(); releaseWake(); suspendAudio(); },
   setLang: d => { S.lang = d.l; },
   setBase: d => { S.base = Math.min(50, Math.max(1, S.base + +d.d)); S.repsOverride = {}; if (S.target < S.base) S.target = S.base; },
   setTarget: d => { S.target = Math.min(50, Math.max(S.base, S.target + +d.d)); },
@@ -950,7 +959,7 @@ const A = {
     ui.sheet = null; toast(T('Попередню копію відновлено', 'Previous backup restored'));
   },
   resetOpen: () => { confirmSheet({ title: () => T('Почати заново?', 'Start over?'), text: () => T('Щоденник, заміри й налаштування буде видалено. Автоматично збережемо аварійну копію в Налаштуваннях.', 'Your log, check-ins and settings will be deleted. An emergency backup will be kept in Settings.'), yes: 'resetDo', yesL: () => T('Видалити й почати', 'Delete and restart'), danger: true }); return false; },
-  resetDo: () => { saveEmergencyBackup(); const lang = S.lang, introSeen = S.introSeen; S = defaults(); S.lang = lang; S.introSeen = introSeen; ui.sheet = null; ui.tab = 'home'; toast(T('Програму почато заново', 'Program restarted')); }
+  resetDo: () => { saveEmergencyBackup(); const lang = S.lang, introSeen = S.introSeen; S = defaults(); S.lang = lang; S.introSeen = introSeen; ui.sheet = null; ui.tab = 'home'; window.scrollTo(0, 0); toast(T('Програму почато заново', 'Program restarted')); }
 };
 const backupFilename = () => 'bodyloop-' + todayStr() + '.json';
 function markBackedUp() { S.lastBackupAt = todayStr(); S.backupSnoozeUntil = null; save(); }
@@ -963,7 +972,7 @@ function downloadBackup(json, fname) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     markBackedUp(); toast(T('Файл збережено', 'File saved')); render();
   } catch (e) {
-    toast(T('Не вийшло — скопіюй текст', 'Didn’t work — copy the text')); render();
+    toast(T('Не вийшло — скопіюй текст', 'Didn’t work — copy the text'));
   }
 }
 function shareBackup() {
@@ -988,7 +997,7 @@ function shareBackup() {
     downloadBackup(json, fname);
   }
 }
-function selectExp() { const el = document.getElementById('exp'); if (el) { el.focus(); el.select(); } toast(T('Виділи текст і скопіюй', 'Select the text and copy it')); render(); }
+function selectExp() { const el = document.getElementById('exp'); if (el) { el.focus(); el.select(); } toast(T('Виділи текст і скопіюй', 'Select the text and copy it')); }
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
@@ -1026,7 +1035,8 @@ document.addEventListener('keydown', e => {
 
 // ---------- Timer, sound, screen ----------
 let actx = null;
-function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch (e) {} }
+function unlockAudio() { if (!S.sound) return; try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch (e) {} }
+function suspendAudio() { try { if (actx && actx.state === 'running') actx.suspend(); } catch (e) {} }
 function beep() {
   if (S.sound) {
     try {
@@ -1051,18 +1061,19 @@ function beep() {
   try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {}
 }
 let wl = null;
-async function wakeLock() { try { if ('wakeLock' in navigator) wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+async function wakeLock() {
+  if (wl && !wl.released) return;
+  try {
+    if ('wakeLock' in navigator) {
+      wl = await navigator.wakeLock.request('screen');
+      if (wl && wl.addEventListener) wl.addEventListener('release', () => { wl = null; });
+    }
+  } catch (e) {}
+}
 function releaseWake() { try { wl && wl.release(); } catch (e) {} wl = null; }
-let lastDay = todayStr();
-let swReg = null;
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
-  if (swReg) swReg.update().catch(() => {});
-  if (S.session) { wakeLock(); unlockAudio(); render(); return; }
-  if (todayStr() !== lastDay) { lastDay = todayStr(); render(); }
-});
-setInterval(() => {
-  const ss = S.session; if (!ss || ui.overlay !== 'workout') return;
+let wkTimer = null;
+function tickWorkout() {
+  const ss = S.session; if (!ss || ui.overlay !== 'workout') { syncTimer(); return; }
   const el = document.querySelector('[data-elapsed]'); if (el) el.textContent = fmtT(wkElapsed(ss));
   if (ss.phase === 'rest' || ss.phase === 'warmup') {
     const left = (ss.phaseEnd - Date.now()) / 1000;
@@ -1070,7 +1081,21 @@ setInterval(() => {
     const t = document.querySelector('[data-timer]'); if (t) t.textContent = fmtT(left);
     const r = document.querySelector('[data-ring]'); if (r) r.setAttribute('stroke-dashoffset', ringOff());
   }
-}, 250);
+}
+function syncTimer() {
+  const active = !!S.session && ui.overlay === 'workout' && document.visibilityState === 'visible';
+  if (active && !wkTimer) wkTimer = setInterval(tickWorkout, 250);
+  else if (!active && wkTimer) { clearInterval(wkTimer); wkTimer = null; }
+}
+let lastDay = todayStr();
+let swReg = null, lastSwCheck = Date.now();
+document.addEventListener('visibilitychange', () => {
+  syncTimer();
+  if (document.visibilityState !== 'visible') return;
+  if (swReg && Date.now() - lastSwCheck > 300000) { lastSwCheck = Date.now(); swReg.update().catch(() => {}); }
+  if (S.session) { wakeLock(); unlockAudio(); tickWorkout(); return; }
+  if (todayStr() !== lastDay) { lastDay = todayStr(); render(); }
+});
 setInterval(() => { if (todayStr() !== lastDay) { lastDay = todayStr(); render(); } }, 60000);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
@@ -1080,34 +1105,37 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     if (hadCtrl && !reloaded && !S.session) { reloaded = true; location.reload(); }
   });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { swReg = r; r.update().catch(() => {}); }).catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { swReg = r; lastSwCheck = Date.now(); r.update().catch(() => {}); }).catch(() => {});
   });
 }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
 if (hadLocalState) {
-  save(); // mirror existing state to IndexedDB
+  lastSavedJson = JSON.stringify(S);
+  idbGet('state').then(st => { if (!st) idbPut('state', S); });
 } else {
   idbGet('state').then(st => {
     if (st && !userTouched) {
       S = sanitizeState(st);
-      save();
+      save(true);
       toast(T('Дані відновлено з локальної копії', 'Data restored from local mirror'));
       render();
+      syncTimer();
     } else if (!userTouched) {
-      save(); // fix the start date on first launch
+      save(true); // fix the start date on first launch
     }
   });
 }
 if (backupSnap) {
-  idbPut('backup', backupSnap);
+  idbGet('backup').then(b => { if (!b) idbPut('backup', backupSnap); });
 } else {
   idbGet('backup').then(b => {
     const clean = sanitizeBackup(b);
     if (clean && !backupSnap) {
       backupSnap = clean;
       try { localStorage.setItem(BACKUP_KEY, JSON.stringify(clean)); } catch (e) {}
-      if (ui.tab === 'settings') render();
+      if (ui.tab === 'settings' && !ui.sheet && !ui.overlay) render();
     }
   });
 }
 render();
+if (S.session) { wakeLock(); syncTimer(); }
