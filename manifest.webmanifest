@@ -1,7 +1,7 @@
 {
   "name": "Bodyloop — 100 днів",
   "short_name": "Bodyloop",
-  "description": "100 днів кругових тренувань із власною вагою · 100 days of bodyweight circuits",
+  "description": "100 днів кругових тренувань із власною вагою",
   "lang": "uk",
   "start_url": "./",
   "scope": "./",

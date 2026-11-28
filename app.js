@@ -98,7 +98,7 @@ const num = v => LANG === 'en' ? String(v) : String(v).replace('.', ',');
 // ---------- State ----------
 function deviceLang() { try { return (navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'uk'; } catch (e) { return 'uk'; } }
 function defaults() {
-  return { v: 1, lang: deviceLang(), startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, sound: true, mode: 'circuits',
+  return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, sound: true, mode: 'circuits',
     slotVariant: [null, null, null, null], repsOverride: {}, roundsOverride: null, events: {}, dayType: {}, log: {}, tests: {},
     lastLevelUpDay: 0, levelSnooze: 0, session: null };
 }
