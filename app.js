@@ -24,6 +24,7 @@ const KEY = 'bodyloop.v1';
 const BACKUP_KEY = 'bodyloop.v1.backup';
 const IDB_NAME = 'bodyloop';
 const IDB_STORE = 'kv';
+const MAX_WK_DUR = 3 * 3600;
 const RATIO = [1, 2, 2, 2];
 const PROG = { uk: 'За програмою', en: 'Program default' };
 const EASY = { uk: 'Полегшений · повторень ×2', en: 'Easier · reps ×2' };
@@ -102,34 +103,65 @@ const num = v => LANG === 'en' ? String(v) : String(v).replace('.', ',');
 // ---------- State ----------
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const isValidDateStr = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && dstr(parseD(s)) === s;
-const clampInt = (v, lo, hi, fb) => Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : fb;
+const isNumVal = v => v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
+const clampInt = (v, lo, hi, fb) => isNumVal(v) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : fb;
 function defaults() {
   return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, sound: true, mode: 'circuits',
     slotVariant: [null, null, null, null], repsOverride: {}, roundsOverride: null, events: {}, dayType: {}, log: {}, tests: {},
     lastLevelUpDay: 0, levelSnooze: 0, lastBackupAt: null, backupSnoozeUntil: null, session: null };
 }
-function sanitizeState(raw, strict) {
+function sanitizeSlotEntry(s) {
+  if (!isObj(s)) return null;
+  const nObj = isObj(s.nObj)
+    ? { uk: typeof s.nObj.uk === 'string' ? s.nObj.uk : '', en: typeof s.nObj.en === 'string' ? s.nObj.en : '' }
+    : (typeof s.nObj === 'string' ? s.nObj : (typeof s.n === 'string' ? s.n : null));
+  if (!nObj) return null;
+  const out = { nObj, reps: clampInt(s.reps, 0, 500, 0) };
+  if (typeof s.id === 'string') out.id = s.id;
+  return out;
+}
+function sanitizeSession(raw) {
+  if (!isObj(raw) || !Array.isArray(raw.steps) || !raw.steps.length || !Array.isArray(raw.slots) || raw.slots.length !== 4) return null;
+  if (!raw.slots[0] || !raw.slots[0].nObj) return null;
+  return raw;
+}
+function sanitizeState(raw, opts = {}) {
+  const { strict = false, dropSession = false } = opts;
   if (!isObj(raw)) { if (strict) throw new Error('invalid'); return defaults(); }
   if (strict && !isValidDateStr(raw.startDate)) throw new Error('invalid date');
   const d = defaults();
   const base = clampInt(raw.base, 1, 50, d.base);
   const target = clampInt(raw.target, base, 50, Math.max(base, d.target));
-  const sv = Array.isArray(raw.slotVariant) ? [0, 1, 2, 3].map(i => {
+  const slotVariant = Array.isArray(raw.slotVariant) ? [0, 1, 2, 3].map(i => {
     const id = raw.slotVariant[i];
     return typeof id === 'string' && SLOTS[i].variants.some(v => v.id === id) ? id : null;
   }) : d.slotVariant;
-  const ro = isObj(raw.roundsOverride) && Number.isFinite(Number(raw.roundsOverride.day))
+  const roundsOverride = isObj(raw.roundsOverride) && isNumVal(raw.roundsOverride.day)
     ? { day: Math.round(Number(raw.roundsOverride.day)), value: clampInt(raw.roundsOverride.value, 1, 12, 4) } : null;
   const repsOverride = {};
   if (isObj(raw.repsOverride)) {
     for (const [k, v] of Object.entries(raw.repsOverride)) {
-      if (Number.isFinite(Number(v))) repsOverride[k] = clampInt(v, 1, 500, 1);
+      if (isNumVal(v)) repsOverride[k] = clampInt(v, 1, 500, 1);
     }
   }
   const log = {};
   if (isObj(raw.log)) {
     for (const [k, v] of Object.entries(raw.log)) {
-      if (isObj(v) && TYPES[v.type]) log[k] = v;
+      if (!isObj(v) || !TYPES[v.type]) continue;
+      const entry = { type: v.type, done: !!v.done, date: isValidDateStr(v.date) ? v.date : null };
+      if (v.type === 'train') {
+        entry.manual = !!v.manual;
+        entry.mode = v.mode === 'sets' ? 'sets' : 'circuits';
+        entry.rounds = clampInt(v.rounds, 0, 100, 0);
+        entry.total = clampInt(v.total, 0, 100000, 0);
+        entry.dur = clampInt(v.dur, 0, MAX_WK_DUR, 0);
+        entry.rating = ['easy', 'ok', 'hard'].includes(v.rating) ? v.rating : null;
+        if (Array.isArray(v.slots)) {
+          const slots = v.slots.map(sanitizeSlotEntry).filter(Boolean);
+          if (slots.length) entry.slots = slots;
+        }
+      }
+      log[k] = entry;
     }
   }
   const dayType = {};
@@ -138,7 +170,34 @@ function sanitizeState(raw, strict) {
       if (typeof v === 'string' && TYPES[v]) dayType[k] = v;
     }
   }
-  const session = !strict && isObj(raw.session) && Array.isArray(raw.session.steps) && raw.session.steps.length && Array.isArray(raw.session.slots) && raw.session.slots.length === 4 ? raw.session : null;
+  const events = {};
+  if (isObj(raw.events)) {
+    for (const [k, v] of Object.entries(raw.events)) {
+      if (!EVENTS.some(e => e.id === k) || !isObj(v) || !['accepted', 'declined', 'postponed'].includes(v.status)) continue;
+      const ev = { status: v.status, day: clampInt(v.day, 1, 10000, 1) };
+      if (v.status === 'postponed') ev.until = clampInt(v.until, 1, 10000, ev.day + 3);
+      if (v.off) ev.off = true;
+      events[k] = ev;
+    }
+  }
+  const tests = {};
+  if (isObj(raw.tests)) {
+    for (const cp of ['start', 'mid', 'end']) {
+      const v = raw.tests[cp];
+      if (!isObj(v)) continue;
+      const rec = {};
+      let any = false;
+      for (const t of TESTS) {
+        if (isNumVal(v[t.k]) && Number(v[t.k]) >= 0) {
+          const n = Number(v[t.k]);
+          rec[t.k] = t.step < 1 ? Math.round(n * 10) / 10 : Math.round(n);
+          any = true;
+        }
+      }
+      if (isValidDateStr(v.date)) rec.date = v.date;
+      if (any) tests[cp] = rec;
+    }
+  }
   return {
     v: 1,
     lang: raw.lang === 'en' ? 'en' : 'uk',
@@ -148,25 +207,25 @@ function sanitizeState(raw, strict) {
     warmup: typeof raw.warmup === 'boolean' ? raw.warmup : d.warmup,
     sound: typeof raw.sound === 'boolean' ? raw.sound : d.sound,
     mode: raw.mode === 'sets' ? 'sets' : 'circuits',
-    slotVariant: sv,
+    slotVariant,
     repsOverride,
-    roundsOverride: ro,
-    events: isObj(raw.events) ? raw.events : {},
+    roundsOverride,
+    events,
     dayType,
     log,
-    tests: isObj(raw.tests) ? raw.tests : {},
+    tests,
     lastLevelUpDay: clampInt(raw.lastLevelUpDay, 0, 10000, 0),
     levelSnooze: clampInt(raw.levelSnooze, 0, 10000, 0),
     lastBackupAt: isValidDateStr(raw.lastBackupAt) ? raw.lastBackupAt : null,
     backupSnoozeUntil: isValidDateStr(raw.backupSnoozeUntil) ? raw.backupSnoozeUntil : null,
-    session
+    session: dropSession ? null : sanitizeSession(raw.session)
   };
 }
-let idbP = null;
+let idbPromise = null;
 function idbOpen() {
-  if (idbP) return idbP;
+  if (idbPromise) return idbPromise;
   if (typeof indexedDB === 'undefined' || !indexedDB) return Promise.resolve(null);
-  idbP = new Promise(res => {
+  idbPromise = new Promise(res => {
     try {
       const req = indexedDB.open(IDB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -177,7 +236,7 @@ function idbOpen() {
       req.onerror = () => res(null);
     } catch (e) { res(null); }
   });
-  return idbP;
+  return idbPromise;
 }
 function idbGet(k) {
   return idbOpen().then(db => db ? new Promise(res => {
@@ -202,7 +261,7 @@ function idbPut(k, v) {
 }
 function sanitizeBackup(raw) {
   if (!isObj(raw) || !isObj(raw.state) || !isValidDateStr(raw.savedAt)) return null;
-  try { return { savedAt: raw.savedAt, state: sanitizeState(raw.state, true) }; } catch (e) { return null; }
+  try { return { savedAt: raw.savedAt, state: sanitizeState(raw.state, { strict: true, dropSession: true }) }; } catch (e) { return null; }
 }
 function loadBackupLocal() {
   try { const raw = localStorage.getItem(BACKUP_KEY); if (raw) return sanitizeBackup(JSON.parse(raw)); } catch (e) {}
@@ -210,7 +269,7 @@ function loadBackupLocal() {
 }
 let backupSnap = loadBackupLocal();
 function saveEmergencyBackup() {
-  const snap = { savedAt: todayStr(), state: Object.assign({}, S, { session: null }) };
+  const snap = { savedAt: todayStr(), state: JSON.parse(exportJson()) };
   backupSnap = snap;
   try { localStorage.setItem(BACKUP_KEY, JSON.stringify(snap)); } catch (e) {}
   idbPut('backup', snap);
@@ -219,7 +278,14 @@ let hadLocalState = false;
 let userTouched = false;
 let S = load();
 function load() {
-  try { const raw = localStorage.getItem(KEY); if (raw) { hadLocalState = true; return sanitizeState(JSON.parse(raw), false); } } catch (e) {}
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const parsed = sanitizeState(JSON.parse(raw));
+      hadLocalState = true;
+      return parsed;
+    }
+  } catch (e) {}
   return defaults();
 }
 let storageOk = true;
@@ -346,11 +412,14 @@ function backupReminderDue() {
   if (logs < 3 && !hasTests) return false;
   const today = todayStr();
   if (S.backupSnoozeUntil && today < S.backupSnoozeUntil) return false;
-  if (!S.lastBackupAt) return logs >= 7 || !!(S.tests.mid || S.tests.end);
+  const newCheckin = ['mid', 'end'].some(k => S.tests[k] && (!S.lastBackupAt || (S.tests[k].date && S.tests[k].date > S.lastBackupAt)));
+  if (newCheckin) return true;
+  if (!S.lastBackupAt) return logs >= 7;
   return diffDays(S.lastBackupAt, today) >= 14;
 }
 function vCards(day) {
   let h = '';
+  const curTech = activeTech(day);
   const ghostBtn = 'height:44px;border-radius:14px;font-size:15px;background:none;border:1px solid var(--acline);color:var(--tx);font-weight:500';
   for (const e of EVENTS) {
     const st = S.events[e.id];
@@ -362,7 +431,7 @@ function vCards(day) {
       h += `<div class="evcard"><div class="row" style="align-items:flex-start"><span class="evicon">${ic(e.tech ? 'pause' : 'swap')}</span><div class="col g4"><span style="font-weight:600">${L(e.title)}</span><span style="font-size:14px;line-height:1.45;color:#C9D0B8">${L(e.text)}</span></div></div>
       <div class="grid2" style="gap:8px"><button class="btn pri" style="height:44px;border-radius:14px;font-size:15px" data-a="evAccept" data-id="${e.id}">${e.accept ? L(e.accept) : T('Спробувати', 'Try it')}</button>${e.postpone ? `<button class="btn" style="${ghostBtn}" data-a="evPostpone" data-id="${e.id}">${T('Перенести', 'Postpone')}</button>` : `<button class="btn" style="${ghostBtn}" data-a="evDecline" data-id="${e.id}">${T('Пропустити', 'Skip')}</button>`}</div>
       ${e.postpone ? `<button class="btn ghost" style="height:36px;margin-top:-6px;color:#C9D0B8" data-a="evDecline" data-id="${e.id}">${L(e.decline)}</button>` : ''}</div>`;
-    } else if (st && (st.day === day || (e.tech && st.status === 'accepted' && !st.off && day >= e.day && day < e.day + 7))) {
+    } else if (st && (st.day === day || (curTech && curTech.id === e.id))) {
       let text, act = 'evUndo', actL = T('Змінити', 'Change'), col = 'var(--mu)';
       if (st.status === 'accepted') {
         text = e.tech ? T('Техніка тижня: ', 'Technique of the week: ') + L(e.tech).toLowerCase() : L(e.doneA);
@@ -430,7 +499,6 @@ function stepDone() {
   }
   save(); render();
 }
-const MAX_WK_DUR = 3 * 3600;
 function wkElapsed(ss) { return Math.min(MAX_WK_DUR, Math.max(0, (Date.now() - ss.startedAt) / 1000)); }
 function vWorkout() {
   const ss = S.session; if (!ss) return '';
@@ -774,13 +842,13 @@ const A = {
   backupNow: () => { if (canWebShare()) { shareBackup(); return false; } ui.sheet = { kind: 'export' }; },
   backupSnooze: () => { S.backupSnoozeUntil = addDaysStr(todayStr(), 7); },
   expCopy: () => { const el = document.getElementById('exp'); const t = el ? el.value : exportJson(); try { navigator.clipboard.writeText(t).then(() => { markBackedUp(); toast(T('Скопійовано', 'Copied')); render(); }, () => { selectExp(); }); } catch (e) { selectExp(); } return false; },
-  expFile: () => { const el = document.getElementById('exp'); downloadBackup(el ? el.value : exportJson(), 'bodyloop-' + todayStr() + '.json'); return false; },
+  expFile: () => { const el = document.getElementById('exp'); downloadBackup(el ? el.value : exportJson(), backupFilename()); return false; },
   importOpen: () => { ui.impText = ''; ui.sheet = { kind: 'import' }; },
   impDo: () => {
     const el = document.getElementById('imp');
     const t = ((el ? el.value : ui.impText) || '').trim();
     try {
-      const next = sanitizeState(JSON.parse(t), true);
+      const next = sanitizeState(JSON.parse(t), { strict: true, dropSession: true });
       saveEmergencyBackup();
       S = next;
       ui.impText = ''; ui.sheet = null; toast(T('Дані завантажено', 'Data imported'));
@@ -799,7 +867,7 @@ const A = {
   },
   restoreBackupDo: () => {
     if (!backupSnap) return;
-    const restored = sanitizeState(backupSnap.state, false);
+    const restored = sanitizeState(backupSnap.state, { dropSession: true });
     saveEmergencyBackup();
     S = restored;
     ui.sheet = null; toast(T('Попередню копію відновлено', 'Previous backup restored'));
@@ -807,6 +875,7 @@ const A = {
   resetOpen: () => { confirmSheet({ title: () => T('Почати заново?', 'Start over?'), text: () => T('Щоденник, заміри й налаштування буде видалено. Автоматично збережемо аварійну копію в Налаштуваннях.', 'Your log, check-ins and settings will be deleted. An emergency backup will be kept in Settings.'), yes: 'resetDo', yesL: () => T('Видалити й почати', 'Delete and restart'), danger: true }); return false; },
   resetDo: () => { saveEmergencyBackup(); const lang = S.lang; S = defaults(); S.lang = lang; ui.sheet = null; ui.tab = 'home'; toast(T('Програму почато заново', 'Program restarted')); }
 };
+const backupFilename = () => 'bodyloop-' + todayStr() + '.json';
 function markBackedUp() { S.lastBackupAt = todayStr(); S.backupSnoozeUntil = null; save(); }
 function downloadBackup(json, fname) {
   try {
@@ -821,7 +890,7 @@ function downloadBackup(json, fname) {
   }
 }
 function shareBackup() {
-  const json = exportJson(), fname = 'bodyloop-' + todayStr() + '.json';
+  const json = exportJson(), fname = backupFilename();
   if (!canWebShare()) { downloadBackup(json, fname); return; }
   let payload = { title: 'Bodyloop', text: json };
   try {
@@ -830,21 +899,17 @@ function shareBackup() {
       if (!navigator.canShare || navigator.canShare({ files: [f] })) payload = { title: 'Bodyloop', files: [f] };
     }
   } catch (e) {}
-  Promise.resolve().then(() => navigator.share(payload)).then(() => {
-    markBackedUp(); toast(T('Копію збережено', 'Backup saved')); render();
-  }, err => {
-    if (err && err.name === 'AbortError') return;
-    if (payload.files) {
-      Promise.resolve().then(() => navigator.share({ title: 'Bodyloop', text: json })).then(() => {
-        markBackedUp(); toast(T('Копію збережено', 'Backup saved')); render();
-      }, err2 => {
-        if (err2 && err2.name === 'AbortError') return;
-        downloadBackup(json, fname);
-      });
-    } else {
+  try {
+    Promise.resolve(navigator.share(payload)).then(() => {
+      markBackedUp(); toast(T('Копію збережено', 'Backup saved')); render();
+    }, err => {
+      if (err && err.name === 'AbortError') return;
       downloadBackup(json, fname);
-    }
-  });
+    });
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    downloadBackup(json, fname);
+  }
 }
 function selectExp() { const el = document.getElementById('exp'); if (el) { el.focus(); el.select(); } toast(T('Виділи текст і скопіюй', 'Select the text and copy it')); render(); }
 
@@ -883,7 +948,7 @@ document.addEventListener('keydown', e => {
 
 // ---------- Timer, sound, screen ----------
 let actx = null;
-function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} }
+function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch (e) {} }
 function beep() {
   if (S.sound) {
     try {
@@ -900,7 +965,7 @@ function beep() {
             o.connect(g); g.connect(actx.destination); o.start(at); o.stop(at + 0.2);
           });
         };
-        if (actx.state === 'suspended') actx.resume().then(play).catch(() => {});
+        if (actx.state !== 'running') actx.resume().then(play).catch(() => {});
         else play();
       }
     } catch (e) {}
@@ -932,15 +997,12 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
-// a session saved by v1 stored plain-string names and a tech string; drop it so nothing breaks
-if (S.session && S.session.slots && S.session.slots[0] && !S.session.slots[0].nObj) S.session = null;
 if (hadLocalState) {
   save(); // mirror existing state to IndexedDB
 } else {
   idbGet('state').then(st => {
     if (st && !userTouched) {
-      S = sanitizeState(st, false);
-      if (S.session && S.session.slots && S.session.slots[0] && !S.session.slots[0].nObj) S.session = null;
+      S = sanitizeState(st);
       save();
       toast(T('Дані відновлено з локальної копії', 'Data restored from local mirror'));
       render();
@@ -949,7 +1011,9 @@ if (hadLocalState) {
     }
   });
 }
-if (!backupSnap) {
+if (backupSnap) {
+  idbPut('backup', backupSnap);
+} else {
   idbGet('backup').then(b => {
     const clean = sanitizeBackup(b);
     if (clean && !backupSnap) {
