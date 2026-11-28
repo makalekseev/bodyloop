@@ -1,5 +1,5 @@
 // Bodyloop service worker: offline app shell + cached fonts
-const CACHE = 'bodyloop-v7';
+const CACHE = 'bodyloop-v8';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => fetch(new Request(u, { cache: 'no-cache' })).then(r => { if (r && r.ok) return c.put(u, r); })))).then(() => self.skipWaiting()));

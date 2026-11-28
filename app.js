@@ -1009,6 +1009,7 @@ document.addEventListener('input', e => {
     if (t && sub) sub.innerHTML = testSubHtml(t, v, base);
   }
 });
+document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (ui.sheet) { ui.sheet = null; render(); }
