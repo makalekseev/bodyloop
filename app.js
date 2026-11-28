@@ -1046,8 +1046,10 @@ let wl = null;
 async function wakeLock() { try { if ('wakeLock' in navigator) wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
 function releaseWake() { try { wl && wl.release(); } catch (e) {} wl = null; }
 let lastDay = todayStr();
+let swReg = null;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
+  if (swReg) swReg.update().catch(() => {});
   if (S.session) { wakeLock(); unlockAudio(); render(); return; }
   if (todayStr() !== lastDay) { lastDay = todayStr(); render(); }
 });
@@ -1064,7 +1066,14 @@ setInterval(() => {
 setInterval(() => { if (todayStr() !== lastDay) { lastDay = todayStr(); render(); } }, 60000);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  const hadCtrl = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadCtrl && !reloaded && !S.session) { reloaded = true; location.reload(); }
+  });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { swReg = r; r.update().catch(() => {}); }).catch(() => {});
+  });
 }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
 if (hadLocalState) {
