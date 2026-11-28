@@ -20,7 +20,7 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.2.1';
+const VERSION = '1.2.2';
 const KEY = 'bodyloop.v1';
 const BACKUP_KEY = 'bodyloop.v1.backup';
 const IDB_NAME = 'bodyloop';
@@ -803,6 +803,7 @@ function vTabbar() {
   const t = [['home', T('Головна', 'Home'), 'home'], ['diary', T('Щоденник', 'Log'), 'cal'], ['progress', T('Прогрес', 'Progress'), 'chart'], ['settings', T('Налаштування', 'Settings'), 'gear']];
   return `<nav class="tabbar"><div class="in">${t.map(x => `<button class="tab ${ui.tab === x[0] ? 'on' : ''}" data-a="tab" data-t="${x[0]}" ${ui.tab === x[0] ? 'aria-current="page"' : ''}>${ic(x[2], 24)}${x[1]}</button>`).join('')}</div></nav>`;
 }
+let lastSheetKey = null, lastToast = null;
 function render() {
   LANG = S.lang === 'en' ? 'en' : 'uk';
   document.documentElement.lang = LANG;
@@ -817,12 +818,17 @@ function render() {
   else if (ui.overlay === 'stretch') h += vStretch();
   else if (ui.overlay === 'test') h += vTest();
   else if (ui.overlay === 'help') h += vHelp();
+  const curSheetKey = ui.sheet ? ui.sheet.kind + ':' + (ui.sheet.slot != null ? ui.sheet.slot : ui.sheet.day != null ? ui.sheet.day : '') : null;
+  const sheetNoAnim = curSheetKey && curSheetKey === lastSheetKey ? ' noanim' : '';
+  lastSheetKey = curSheetKey;
   if (ui.sheet) {
     const k = ui.sheet.kind;
     const inner = k === 'variant' ? vVariantSheet() : k === 'log' ? vLogSheet() : k === 'day' ? vDaySheet() : k === 'export' ? vExportSheet() : k === 'import' ? vImportSheet() : vConfirmSheet();
-    h += `<div class="shw" data-a="sheetBg"><div class="sheet" role="dialog" aria-modal="true">${inner}</div></div>`;
+    h += `<div class="shw${sheetNoAnim}" data-a="sheetBg"><div class="sheet${sheetNoAnim}" role="dialog" aria-modal="true">${inner}</div></div>`;
   }
-  if (ui.toast) h += `<div class="toast" role="status">${ui.toast}</div>`;
+  const toastNoAnim = ui.toast && ui.toast === lastToast ? ' noanim' : '';
+  lastToast = ui.toast;
+  if (ui.toast) h += `<div class="toast${toastNoAnim}" role="status">${ui.toast}</div>`;
   document.getElementById('app').innerHTML = h;
   document.querySelectorAll('[data-scroll]').forEach(el => { if (keep[el.dataset.scroll]) el.scrollTop = keep[el.dataset.scroll]; });
   const ns = document.querySelector('.sheet'); if (ns && sheetTop) ns.scrollTop = sheetTop;
