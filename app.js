@@ -21,6 +21,9 @@ const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
 const KEY = 'bodyloop.v1';
+const BACKUP_KEY = 'bodyloop.v1.backup';
+const IDB_NAME = 'bodyloop';
+const IDB_STORE = 'kv';
 const RATIO = [1, 2, 2, 2];
 const PROG = { uk: 'За програмою', en: 'Program default' };
 const EASY = { uk: 'Полегшений · повторень ×2', en: 'Easier · reps ×2' };
@@ -88,6 +91,7 @@ const pad = n => String(n).padStart(2, '0');
 const dstr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const todayStr = () => dstr(new Date());
 const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDaysStr = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return dstr(d); };
 const diffDays = (a, b) => Math.round((parseD(b) - parseD(a)) / 864e5);
 const curDay = () => diffDays(S.startDate, todayStr()) + 1;
 const dateOf = n => { const d = parseD(S.startDate); d.setDate(d.getDate() + n - 1); return d; };
@@ -102,7 +106,7 @@ const clampInt = (v, lo, hi, fb) => Number.isFinite(Number(v)) ? Math.min(hi, Ma
 function defaults() {
   return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, sound: true, mode: 'circuits',
     slotVariant: [null, null, null, null], repsOverride: {}, roundsOverride: null, events: {}, dayType: {}, log: {}, tests: {},
-    lastLevelUpDay: 0, levelSnooze: 0, session: null };
+    lastLevelUpDay: 0, levelSnooze: 0, lastBackupAt: null, backupSnoozeUntil: null, session: null };
 }
 function sanitizeState(raw, strict) {
   if (!isObj(raw)) { if (strict) throw new Error('invalid'); return defaults(); }
@@ -153,16 +157,76 @@ function sanitizeState(raw, strict) {
     tests: isObj(raw.tests) ? raw.tests : {},
     lastLevelUpDay: clampInt(raw.lastLevelUpDay, 0, 10000, 0),
     levelSnooze: clampInt(raw.levelSnooze, 0, 10000, 0),
+    lastBackupAt: isValidDateStr(raw.lastBackupAt) ? raw.lastBackupAt : null,
+    backupSnoozeUntil: isValidDateStr(raw.backupSnoozeUntil) ? raw.backupSnoozeUntil : null,
     session
   };
 }
+let idbP = null;
+function idbOpen() {
+  if (idbP) return idbP;
+  if (typeof indexedDB === 'undefined' || !indexedDB) return Promise.resolve(null);
+  idbP = new Promise(res => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      };
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+  return idbP;
+}
+function idbGet(k) {
+  return idbOpen().then(db => db ? new Promise(res => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(k);
+      req.onsuccess = () => res(req.result === undefined ? null : req.result);
+      req.onerror = () => res(null);
+    } catch (e) { res(null); }
+  }) : null);
+}
+function idbPut(k, v) {
+  return idbOpen().then(db => db ? new Promise(res => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(v, k);
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => res(false);
+      tx.onabort = () => res(false);
+    } catch (e) { res(false); }
+  }) : false);
+}
+function sanitizeBackup(raw) {
+  if (!isObj(raw) || !isObj(raw.state) || !isValidDateStr(raw.savedAt)) return null;
+  try { return { savedAt: raw.savedAt, state: sanitizeState(raw.state, true) }; } catch (e) { return null; }
+}
+function loadBackupLocal() {
+  try { const raw = localStorage.getItem(BACKUP_KEY); if (raw) return sanitizeBackup(JSON.parse(raw)); } catch (e) {}
+  return null;
+}
+let backupSnap = loadBackupLocal();
+function saveEmergencyBackup() {
+  const snap = { savedAt: todayStr(), state: Object.assign({}, S, { session: null }) };
+  backupSnap = snap;
+  try { localStorage.setItem(BACKUP_KEY, JSON.stringify(snap)); } catch (e) {}
+  idbPut('backup', snap);
+}
+let hadLocalState = false;
+let userTouched = false;
 let S = load();
 function load() {
-  try { const raw = localStorage.getItem(KEY); if (raw) return sanitizeState(JSON.parse(raw), false); } catch (e) {}
+  try { const raw = localStorage.getItem(KEY); if (raw) { hadLocalState = true; return sanitizeState(JSON.parse(raw), false); } } catch (e) {}
   return defaults();
 }
 let storageOk = true;
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); storageOk = true; } catch (e) { storageOk = false; } }
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); storageOk = true; } catch (e) { storageOk = false; }
+  idbPut('state', S);
+}
 const ui = { tab: 'home', overlay: null, sheet: null, postpone: null, rating: null, stretchDone: {}, testCp: null, testVals: null, impText: '', toast: null };
 
 // ---------- Plan logic ----------
@@ -237,7 +301,8 @@ const I = {
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   back: '<path d="M15 6l-6 6 6 6"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', chev: '<path d="M9 6l6 6-6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
   check: '<path d="M5 12l5 5 9-10"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
-  swap: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>', pause: '<path d="M9 6v12M15 6v12"/>', up: '<path d="M12 19V5M5 12l7-7 7 7"/>'
+  swap: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>', pause: '<path d="M9 6v12M15 6v12"/>', up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  share: '<path d="M12 3v12M8 7l4-4 4 4M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>'
 };
 const ic = (n, s = 20, w = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 const logo = (s, c1 = '#C6F432', c2 = '#3E4A16', w = 32) => `<svg width="${s}" height="${s}" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="70" fill="none" stroke="${c1}" stroke-width="${w}" stroke-dasharray="96 13.96 96 13.96 96 123.96" transform="rotate(-84.3 100 100)"/><circle cx="100" cy="100" r="70" fill="none" stroke="${c2}" stroke-width="${w}" stroke-dasharray="0 329.88 96 13.92" transform="rotate(-84.3 100 100)"/></svg>`;
@@ -275,6 +340,15 @@ function vHome() {
   }
   return h + '</div>';
 }
+function backupReminderDue() {
+  const logs = Object.keys(S.log).length;
+  const hasTests = Object.keys(S.tests).length > 0;
+  if (logs < 3 && !hasTests) return false;
+  const today = todayStr();
+  if (S.backupSnoozeUntil && today < S.backupSnoozeUntil) return false;
+  if (!S.lastBackupAt) return logs >= 7 || !!(S.tests.mid || S.tests.end);
+  return diffDays(S.lastBackupAt, today) >= 14;
+}
 function vCards(day) {
   let h = '';
   const ghostBtn = 'height:44px;border-radius:14px;font-size:15px;background:none;border:1px solid var(--acline);color:var(--tx);font-weight:500';
@@ -302,6 +376,7 @@ function vCards(day) {
   if (day === 22 || day === 43) h += `<div class="row" style="min-height:52px;padding:0 16px;border-radius:16px;background:var(--s1)"><span style="color:var(--ac)">${ic('up', 18)}</span><span class="grow" style="font-size:14px">${T('Сьогодні +1 коло: тепер їх ' + roundsFor(day) + '. Повторення ті самі.', 'One more round today: ' + roundsFor(day) + ' in total. Reps stay the same.')}</span></div>`;
   if (levelUpReady(day)) h += `<div class="evcard"><div class="row" style="align-items:flex-start"><span class="evicon">${ic('up')}</span><div class="col g4"><span style="font-weight:600">${T('Готовий до ', 'Ready for ') + scheme(S.base + 1)}?</span><span style="font-size:14px;line-height:1.45;color:#C9D0B8">${T('Три тренування поспіль минули легко. Можна додати по кроку в кожній вправі.', 'Your last three workouts felt easy. You can add one step to each exercise.')}</span></div></div><div class="grid2" style="gap:8px"><button class="btn pri" style="height:44px;border-radius:14px;font-size:15px" data-a="levelUp">${T('Так', 'Yes')}</button><button class="btn" style="${ghostBtn}" data-a="levelSnooze">${T('Пізніше', 'Later')}</button></div></div>`;
   if (day <= 7 && !S.tests.start && !isTestDay(day)) h += `<button class="row" data-a="openTest" data-cp="start" style="min-height:52px;padding:0 12px 0 16px;border-radius:16px;background:var(--s1);border:none;text-align:left;width:100%"><span class="grow" style="font-size:14px">${T('Зафіксуй стартові показники — щоб бачити прогрес', 'Record your starting numbers to track progress')}</span><span class="mu">${ic('chev', 16)}</span></button>`;
+  if (backupReminderDue()) h += `<div class="card col g10" style="border:1px solid var(--line)"><div class="row" style="align-items:flex-start"><span style="width:40px;height:40px;flex-shrink:0;border-radius:12px;background:var(--s2);color:var(--ac);display:flex;align-items:center;justify-content:center">${ic('share', 19)}</span><div class="col g4"><span style="font-weight:600">${T('Збережи копію щоденника', 'Save a backup of your log')}</span><span class="mu" style="font-size:14px;line-height:1.45">${T('Усі дані лише на цьому телефоні. Збережи файл в iCloud або Telegram за 1 тап.', 'All data stays on this phone only. Save a file to iCloud or Telegram in one tap.')}</span></div></div><div class="grid2" style="gap:8px"><button class="btn pri" style="height:44px;border-radius:14px;font-size:15px" data-a="backupNow">${T('Зберегти копію', 'Save backup')}</button><button class="btn sec" style="height:44px;border-radius:14px;font-size:15px" data-a="backupSnooze">${T('Пізніше', 'Later')}</button></div></div>`;
   return h;
 }
 function vPlanCard(p) {
@@ -562,16 +637,21 @@ function vSettings() {
   <div class="li"><span class="grow">${T('Розминка 5 хв', '5-min warm-up')}</span>${toggle(S.warmup, 'edWarm', T('Розминка', 'Warm-up'))}</div>
   <div class="li"><span class="grow">${T('Звук наприкінці відпочинку', 'Sound when rest ends')}</span>${toggle(S.sound, 'setSound', T('Звук', 'Sound'))}</div></div>
   <span class="label" style="padding:8px 4px 0">${T('Дані', 'Data')}</span>
-  <div class="list"><button class="li" data-a="exportOpen"><span class="grow">${T('Експорт щоденника', 'Export log')}</span><span class="mu">${ic('chev', 16)}</span></button>
+  <div class="list"><button class="li" data-a="exportOpen"><span class="grow">${T('Експорт щоденника', 'Export log')}${S.lastBackupAt ? `<br><span class="mu xs">${T('Остання копія: ', 'Last backup: ') + fmtDate(parseD(S.lastBackupAt))}</span>` : ''}</span><span class="mu">${ic('chev', 16)}</span></button>
   <button class="li" data-a="importOpen"><span class="grow">${T('Імпорт з файлу або тексту', 'Import from file or text')}</span><span class="mu">${ic('chev', 16)}</span></button>
+  ${backupSnap ? `<button class="li" data-a="restoreBackupOpen"><span class="grow">${T('Відновити попередню копію', 'Restore previous backup')}<br><span class="mu xs">${T('Від ', 'From ') + fmtDate(parseD(backupSnap.savedAt))}</span></span><span class="mu">${ic('chev', 16)}</span></button>` : ''}
   <button class="li" data-a="resetOpen" style="color:var(--cor);font-weight:500">${T('Почати програму заново', 'Restart the program')}</button></div>
   <span class="mu sm" style="padding:0 4px;line-height:1.5">${T('Усі дані зберігаються лише на цьому пристрої', 'All data stays on this device only')}${storageOk ? '' : T(' — <b style="color:var(--cor)">але зараз браузер не дає їх зберігати</b>', ' — <b style="color:var(--cor)">but the browser is not letting it save right now</b>')}. ${T('Час від часу роби експорт, щоб не втратити щоденник.', 'Export from time to time so you don’t lose your log.')}</span>
   <span class="mu xs" style="padding:0 4px">Bodyloop · v1.1</span></div>`;
 }
+function exportJson() { return JSON.stringify(Object.assign({}, S, { session: null })); }
+function canWebShare() { return typeof navigator !== 'undefined' && typeof navigator.share === 'function'; }
 function vExportSheet() {
+  const shareBtn = canWebShare() ? `<button class="btn pri" data-a="expShare">${ic('share', 18)}${T('Поділитися (iCloud / Telegram)', 'Share (iCloud / Telegram)')}</button>` : '';
   return `<div class="grab"></div><span class="disp" style="font-size:22px">${T('Експорт щоденника', 'Export log')}</span><span class="mu sm">${T('Збережи файл або скопіюй текст — його можна вставити в «Імпорт» на будь-якому пристрої.', 'Save the file or copy the text — you can paste it into Import on any device.')}</span>
-  <textarea class="inp" readonly id="exp">${esc(JSON.stringify(Object.assign({}, S, { session: null })))}</textarea>
-  <div class="grid2"><button class="btn sec" data-a="expCopy">${T('Скопіювати', 'Copy')}</button><button class="btn pri" data-a="expFile">${T('Файл', 'File')}</button></div><button class="btn ghost" data-a="closeSheet">${T('Закрити', 'Close')}</button>`;
+  <textarea class="inp" readonly id="exp">${esc(exportJson())}</textarea>
+  ${shareBtn}
+  <div class="grid2"><button class="btn sec" data-a="expCopy">${T('Скопіювати', 'Copy')}</button><button class="btn ${shareBtn ? 'sec' : 'pri'}" data-a="expFile">${T('Файл', 'File')}</button></div><button class="btn ghost" data-a="closeSheet">${T('Закрити', 'Close')}</button>`;
 }
 function vImportSheet() {
   return `<div class="grab"></div><span class="disp" style="font-size:22px">${T('Імпорт', 'Import')}</span><span class="mu sm">${T('Обери файл експорту або встав його текст. Поточні дані буде замінено.', 'Pick an export file or paste its text. Your current data will be replaced.')}</span>
@@ -690,34 +770,95 @@ const A = {
   setTarget: d => { S.target = Math.min(50, Math.max(S.base, S.target + +d.d)); },
   setSound: () => { S.sound = !S.sound; if (S.sound) { unlockAudio(); beep(); } },
   exportOpen: () => { ui.sheet = { kind: 'export' }; },
-  expCopy: () => { const t = document.getElementById('exp').value; try { navigator.clipboard.writeText(t).then(() => { toast(T('Скопійовано', 'Copied')); render(); }, () => { selectExp(); }); } catch (e) { selectExp(); } return false; },
-  expFile: () => { try { const blob = new Blob([document.getElementById('exp').value], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'bodyloop-' + todayStr() + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (e) { toast(T('Не вийшло — скопіюй текст', 'Didn’t work — copy the text')); render(); } return false; },
+  expShare: () => { shareBackup(); return false; },
+  backupNow: () => { if (canWebShare()) { shareBackup(); return false; } ui.sheet = { kind: 'export' }; },
+  backupSnooze: () => { S.backupSnoozeUntil = addDaysStr(todayStr(), 7); },
+  expCopy: () => { const el = document.getElementById('exp'); const t = el ? el.value : exportJson(); try { navigator.clipboard.writeText(t).then(() => { markBackedUp(); toast(T('Скопійовано', 'Copied')); render(); }, () => { selectExp(); }); } catch (e) { selectExp(); } return false; },
+  expFile: () => { const el = document.getElementById('exp'); downloadBackup(el ? el.value : exportJson(), 'bodyloop-' + todayStr() + '.json'); return false; },
   importOpen: () => { ui.impText = ''; ui.sheet = { kind: 'import' }; },
   impDo: () => {
     const el = document.getElementById('imp');
     const t = ((el ? el.value : ui.impText) || '').trim();
     try {
-      S = sanitizeState(JSON.parse(t), true);
+      const next = sanitizeState(JSON.parse(t), true);
+      saveEmergencyBackup();
+      S = next;
       ui.impText = ''; ui.sheet = null; toast(T('Дані завантажено', 'Data imported'));
     } catch (e) {
       toast(T('Це не схоже на експорт Bodyloop', 'This doesn’t look like a Bodyloop export'));
     }
   },
-  resetOpen: () => { confirmSheet({ title: () => T('Почати заново?', 'Start over?'), text: () => T('Щоденник, заміри й налаштування буде видалено. Перед цим варто зробити експорт.', 'Your log, check-ins and settings will be deleted. Export first if you want to keep them.'), yes: 'resetDo', yesL: () => T('Видалити й почати', 'Delete and restart'), danger: true }); return false; },
-  resetDo: () => { const lang = S.lang; S = defaults(); S.lang = lang; ui.sheet = null; ui.tab = 'home'; toast(T('Програму почато заново', 'Program restarted')); }
+  restoreBackupOpen: () => {
+    if (!backupSnap) return false;
+    confirmSheet({
+      title: () => T('Відновити копію?', 'Restore backup?'),
+      text: () => T('Повернемо стан щоденника від ' + fmtDate(parseD(backupSnap.savedAt)) + '. Поточні дані збережуться в резервну копію.', 'We’ll restore your log from ' + fmtDate(parseD(backupSnap.savedAt)) + '. Your current data will be saved as the new backup.'),
+      yes: 'restoreBackupDo', yesL: () => T('Відновити', 'Restore')
+    });
+    return false;
+  },
+  restoreBackupDo: () => {
+    if (!backupSnap) return;
+    const restored = sanitizeState(backupSnap.state, false);
+    saveEmergencyBackup();
+    S = restored;
+    ui.sheet = null; toast(T('Попередню копію відновлено', 'Previous backup restored'));
+  },
+  resetOpen: () => { confirmSheet({ title: () => T('Почати заново?', 'Start over?'), text: () => T('Щоденник, заміри й налаштування буде видалено. Автоматично збережемо аварійну копію в Налаштуваннях.', 'Your log, check-ins and settings will be deleted. An emergency backup will be kept in Settings.'), yes: 'resetDo', yesL: () => T('Видалити й почати', 'Delete and restart'), danger: true }); return false; },
+  resetDo: () => { saveEmergencyBackup(); const lang = S.lang; S = defaults(); S.lang = lang; ui.sheet = null; ui.tab = 'home'; toast(T('Програму почато заново', 'Program restarted')); }
 };
+function markBackedUp() { S.lastBackupAt = todayStr(); S.backupSnoozeUntil = null; save(); }
+function downloadBackup(json, fname) {
+  try {
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    markBackedUp(); toast(T('Файл збережено', 'File saved')); render();
+  } catch (e) {
+    toast(T('Не вийшло — скопіюй текст', 'Didn’t work — copy the text')); render();
+  }
+}
+function shareBackup() {
+  const json = exportJson(), fname = 'bodyloop-' + todayStr() + '.json';
+  if (!canWebShare()) { downloadBackup(json, fname); return; }
+  let payload = { title: 'Bodyloop', text: json };
+  try {
+    if (typeof File === 'function') {
+      const f = new File([json], fname, { type: 'application/json' });
+      if (!navigator.canShare || navigator.canShare({ files: [f] })) payload = { title: 'Bodyloop', files: [f] };
+    }
+  } catch (e) {}
+  Promise.resolve().then(() => navigator.share(payload)).then(() => {
+    markBackedUp(); toast(T('Копію збережено', 'Backup saved')); render();
+  }, err => {
+    if (err && err.name === 'AbortError') return;
+    if (payload.files) {
+      Promise.resolve().then(() => navigator.share({ title: 'Bodyloop', text: json })).then(() => {
+        markBackedUp(); toast(T('Копію збережено', 'Backup saved')); render();
+      }, err2 => {
+        if (err2 && err2.name === 'AbortError') return;
+        downloadBackup(json, fname);
+      });
+    } else {
+      downloadBackup(json, fname);
+    }
+  });
+}
 function selectExp() { const el = document.getElementById('exp'); if (el) { el.focus(); el.select(); } toast(T('Виділи текст і скопіюй', 'Select the text and copy it')); render(); }
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
   const fn = A[el.dataset.a]; if (!fn) return;
+  userTouched = true;
   const r = fn(el.dataset, e);
   if (r === false) return;
   save(); render();
 });
 document.addEventListener('change', e => {
   const f = e.target.dataset && e.target.dataset.f;
-  if (f === 'startDate' && isValidDateStr(e.target.value)) { S.startDate = e.target.value; save(); render(); }
+  if (f === 'startDate' && isValidDateStr(e.target.value)) { userTouched = true; S.startDate = e.target.value; save(); render(); }
   if (f === 'impFile' && e.target.files[0]) { const r = new FileReader(); r.onload = () => { ui.impText = String(r.result || ''); const t = document.getElementById('imp'); if (t) t.value = ui.impText; }; r.readAsText(e.target.files[0]); }
 });
 document.addEventListener('input', e => {
@@ -790,7 +931,32 @@ setInterval(() => { if (todayStr() !== lastDay) { lastDay = todayStr(); render()
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
 // a session saved by v1 stored plain-string names and a tech string; drop it so nothing breaks
 if (S.session && S.session.slots && S.session.slots[0] && !S.session.slots[0].nObj) S.session = null;
-save(); // fix the start date on first launch
+if (hadLocalState) {
+  save(); // mirror existing state to IndexedDB
+} else {
+  idbGet('state').then(st => {
+    if (st && !userTouched) {
+      S = sanitizeState(st, false);
+      if (S.session && S.session.slots && S.session.slots[0] && !S.session.slots[0].nObj) S.session = null;
+      save();
+      toast(T('Дані відновлено з локальної копії', 'Data restored from local mirror'));
+      render();
+    } else if (!userTouched) {
+      save(); // fix the start date on first launch
+    }
+  });
+}
+if (!backupSnap) {
+  idbGet('backup').then(b => {
+    const clean = sanitizeBackup(b);
+    if (clean && !backupSnap) {
+      backupSnap = clean;
+      try { localStorage.setItem(BACKUP_KEY, JSON.stringify(clean)); } catch (e) {}
+      if (ui.tab === 'settings') render();
+    }
+  });
+}
 render();
