@@ -3,6 +3,12 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.3.0] — 2026-11-29
+
+### Added
+- Warm-up variation picker sheet (`vWarmupSheet`) accessible from Home, Workout Editor, and Settings: **Program default**, **Rowing machine** (*Гребний тренажер*), **Run or bike**, and **Jump rope**.
+- Configurable warm-up duration (3–15 min) synced with the live warm-up timer, coaching cues, and estimated workout time.
+
 ## [1.2.7] — 2026-11-29
 
 ### Added

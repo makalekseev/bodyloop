@@ -20,8 +20,11 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.2.7';
+const VERSION = '1.3.0';
 const CHANGELOG = [
+  { v: '1.3.0', d: '2026-11-29', items: [
+    { uk: 'Вибір варіанта розминки (зокрема гребний тренажер, біг/вело, скакалка) і тривалості 3–15 хв', en: 'Warm-up variation picker (including rowing machine, run/bike, jump rope) and 3–15 min duration' }
+  ] },
   { v: '1.2.7', d: '2026-11-29', items: [
     { uk: 'Підказка «Додай на початковий екран» для тих, хто відкрив у браузері (iOS Safari + Android)', en: 'Dismissible “Add to Home Screen” install hint when opened in a browser (iOS Safari + Android)' },
     { uk: 'Темна системна тема (color-scheme: dark) для нативного пікера дати й скролбарів', en: 'Dark system color-scheme for native date pickers and scrollbars' }
@@ -111,6 +114,17 @@ const STRETCH = [
   [{ uk: 'Метелик', en: 'Butterfly' }, { uk: '60 с', en: '60 s' }],
   [{ uk: 'Скрутка лежачи', en: 'Lying twist' }, { uk: '2 × 30 с', en: '2 × 30 s' }]
 ];
+const WARMUPS = [
+  { id: 'base', n: { uk: 'За програмою', en: 'Program default' }, note: { uk: 'Суглоби, легке кардіо й «вершник»', en: 'Joints, light cardio & horse stance' },
+    hint: { uk: 'Суглоби, легке кардіо<br>і «вершник» 30–60 секунд', en: 'Joints, light cardio<br>and a 30–60 s horse stance' } },
+  { id: 'row', n: { uk: 'Гребний тренажер', en: 'Rowing machine' }, note: { uk: 'Ноги, спина, плечі й хват', en: 'Legs, back, shoulders & grip' },
+    hint: { uk: 'Рівний темп 20–24 гребки/хв:<br>ноги → корпус → руки', en: 'Steady 20–24 strokes/min:<br>legs → core → arms' } },
+  { id: 'cardio', n: { uk: 'Біг або вело', en: 'Run or bike' }, note: { uk: 'Легке кардіо в розмовному темпі', en: 'Light cardio at an easy pace' },
+    hint: { uk: 'Спокійний темп, дихання рівне,<br>без задишки', en: 'Easy pace, steady breathing,<br>no sprinting' } },
+  { id: 'rope', n: { uk: 'Скакалка', en: 'Jump rope' }, note: { uk: 'Легкі стрибки з паузами', en: 'Light jumps with short breaks' },
+    hint: { uk: 'М’які стрибки на носках,<br>можна робити короткі паузи', en: 'Soft jumps on your toes,<br>take short breaks as needed' } }
+];
+const warmupOf = id => WARMUPS.find(w => w.id === id) || WARMUPS[0];
 const TYPES = {
   train: { l: { uk: 'Тренування', en: 'Workout' }, c: '#C6F432' }, stretch: { l: { uk: 'Розтяжка', en: 'Stretch' }, c: '#B9A6FF' },
   rest: { l: { uk: 'Відпочинок', en: 'Rest' }, c: '#5EEAD4' }, sick: { l: { uk: 'Хворію', en: 'Sick' }, c: '#FF7A6B' }, test: { l: { uk: 'Тест', en: 'Test' }, c: '#F3F4F6' } };
@@ -143,7 +157,7 @@ const isValidDateStr = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(
 const isNumVal = v => v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
 const clampInt = (v, lo, hi, fb) => isNumVal(v) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : fb;
 function defaults() {
-  return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, sound: true, mode: 'circuits',
+  return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, warmupType: 'base', warmupMin: 5, sound: true, mode: 'circuits',
     slotVariant: [null, null, null, null], repsOverride: {}, roundsOverride: null, events: {}, dayType: {}, log: {}, tests: {},
     lastLevelUpDay: 0, levelSnooze: 0, lastBackupAt: null, backupSnoozeUntil: null, introSeen: false, installDismissed: false, session: null };
 }
@@ -242,6 +256,8 @@ function sanitizeState(raw, opts = {}) {
     base, target,
     rest: clampInt(raw.rest, 10, 300, d.rest),
     warmup: typeof raw.warmup === 'boolean' ? raw.warmup : d.warmup,
+    warmupType: typeof raw.warmupType === 'string' && WARMUPS.some(w => w.id === raw.warmupType) ? raw.warmupType : d.warmupType,
+    warmupMin: clampInt(raw.warmupMin, 3, 15, d.warmupMin),
     sound: typeof raw.sound === 'boolean' ? raw.sound : d.sound,
     mode: raw.mode === 'sets' ? 'sets' : 'circuits',
     slotVariant,
@@ -367,12 +383,12 @@ function activeTech(day) {
 function plan(day) {
   const rounds = (S.roundsOverride && S.roundsOverride.day === day) ? S.roundsOverride.value : roundsFor(day);
   const slots = [0, 1, 2, 3].map(s => { const v = variantOf(s); return { slot: s, id: v.id, nObj: v.n, n: L(v.n), hint: L(v.hint), unit: v.unit ? L(v.unit) : '', reps: repsFor(s) }; });
-  return { day, rounds, slots, mode: S.mode, tech: activeTech(day), rest: S.rest, warmup: S.warmup };
+  return { day, rounds, slots, mode: S.mode, tech: activeTech(day), rest: S.rest, warmup: S.warmup, warmupObj: warmupOf(S.warmupType), warmupMin: S.warmupMin };
 }
 function estMinutes(p) {
   const steps = p.rounds * 4;
   const rests = p.mode === 'sets' ? (steps - 1) * p.rest : (p.rounds - 1) * p.rest;
-  return Math.round((steps * 35 + rests + (p.warmup ? 300 : 0) + 240) / 60);
+  return Math.round((steps * 35 + rests + (p.warmup ? p.warmupMin * 60 : 0) + 240) / 60);
 }
 const defType = d => isTestDay(d) ? 'test' : (d % 7 === 0 ? 'stretch' : 'train');
 function levelUpReady(day) {
@@ -574,7 +590,7 @@ function vPlanCard(p) {
     : p.mode === 'sets' ? T('Усі підходи однієї вправи, потім наступна. Повторення однакові в кожному підході.', 'All sets of one exercise, then the next. Same reps in every set.')
     : T('Повторення однакові в усіх колах.', 'Same reps in every round.') + (p.day < 22 ? T(' 5-те коло додасться на 22-й день.', ' Round 5 is added on day 22.') : p.day < 43 ? T(' 6-те коло додасться на 43-й день.', ' Round 6 is added on day 43.') : '');
   return `<div class="card col g14"><div class="row between"><div class="col g4"><span class="disp" style="font-size:20px">${T('План на сьогодні', 'Today’s plan')}</span><span class="mu sm">${p.mode === 'sets' ? T('Підходи', 'Sets') : T('Кругове', 'Circuit')} · ~${estMinutes(p)} ${T('хв', 'min')}</span></div><button class="chipbtn" data-a="openEditor">${ic('edit', 16)}${T('Змінити', 'Edit')}</button></div>
-  ${p.warmup ? `<div class="row planbox"><span class="mu sm" style="width:18px;font-weight:600">1</span><span class="grow" style="font-weight:500">${T('Розминка', 'Warm-up')}</span><span class="mu" style="font-size:14px">5 ${T('хв', 'min')}</span></div>` : ''}
+  ${p.warmup ? `<button class="row planbox" data-a="openWarmup" style="border:none;width:100%;text-align:left;min-height:48px"><span class="mu sm" style="width:18px;font-weight:600">1</span><span class="grow col" style="gap:2px"><span style="font-weight:500">${T('Розминка', 'Warm-up')}</span>${p.warmupObj.id !== 'base' ? `<span class="mu xs">${L(p.warmupObj.n)}</span>` : ''}</span><span class="mu" style="font-size:14px">${p.warmupMin} ${T('хв', 'min')}</span><span style="color:var(--dim)">${ic('chev', 16)}</span></button>` : ''}
   <div class="planbox col" style="gap:0"><div class="row" style="padding-bottom:8px"><span class="mu sm" style="width:18px;font-weight:600">${p.warmup ? 2 : 1}</span><span class="grow" style="font-weight:500">${T('Основна частина', 'Main part')}</span><span class="badge">${badge}</span></div>
   ${p.slots.map(s => `<button class="exrow" data-a="openVariant" data-s="${s.slot}"><span class="grow row g8" style="gap:8px;flex-wrap:wrap">${s.n}${techPill}</span><span class="disp" style="font-size:16px;min-width:32px;text-align:right">${s.reps}</span><span style="color:var(--dim)">${ic('chev', 16)}</span></button>`).join('')}
   <div class="row xs" style="margin-top:6px;padding:10px 12px;border-radius:12px;background:#1B1D21;color:var(--mu);font-size:13px;line-height:1.4;gap:8px"><span style="color:var(--ac);flex-shrink:0">${ic('up', 16)}</span><span>${note}</span></div></div>
@@ -597,9 +613,10 @@ function startWorkout() {
   if (p.mode === 'sets') { for (const sl of p.slots) for (let k = 0; k < p.rounds; k++) steps.push({ r: k, s: sl.slot, t: sl.reps }); }
   else { for (let r = 0; r < p.rounds; r++) for (const sl of p.slots) steps.push({ r, s: sl.slot, t: sl.reps }); }
   const vObj = s => { const v = variantOf(s.slot, s.id); return { slot: s.slot, id: s.id, nObj: v.n, hintObj: v.hint, unitObj: v.unit || null, reps: s.reps }; };
-  S.session = { day, mode: p.mode, rounds: p.rounds, slots: p.slots.map(vObj), tech: p.tech ? p.tech.id : null, steps, idx: 0, reps: steps[0].t, done: {},
-    phase: p.warmup ? 'warmup' : 'work', phaseEnd: p.warmup ? Date.now() + 300000 : 0, phaseTotal: 300, startedAt: Date.now(), rest: p.rest };
-  ui.rating = null; ui.overlay = 'workout'; save(); unlockAudio(); wakeLock(); track('workout_start', { day, mode: p.mode, rounds: p.rounds }); render(); syncTimer();
+  const wSec = p.warmupMin * 60;
+  S.session = { day, mode: p.mode, rounds: p.rounds, slots: p.slots.map(vObj), tech: p.tech ? p.tech.id : null, warmupType: p.warmupObj.id, steps, idx: 0, reps: steps[0].t, done: {},
+    phase: p.warmup ? 'warmup' : 'work', phaseEnd: p.warmup ? Date.now() + wSec * 1000 : 0, phaseTotal: wSec, startedAt: Date.now(), rest: p.rest };
+  ui.rating = null; ui.overlay = 'workout'; save(); unlockAudio(); wakeLock(); track('workout_start', { day, mode: p.mode, rounds: p.rounds, warmup: p.warmup ? p.warmupObj.id : 'off' }); render(); syncTimer();
 }
 function restAfter(i) {
   const ss = S.session;
@@ -640,12 +657,13 @@ function vWorkout() {
   const techPill = tech ? `<span class="pill">${ic('pause', 12, 3)}${esc(L(tech.tech))}</span>` : '';
   if (ss.phase === 'warmup' || ss.phase === 'rest') {
     const isW = ss.phase === 'warmup';
+    const wObj = isW ? warmupOf(ss.warmupType) : null;
     const exChange = !isW && ss.mode === 'sets' && ss.steps[ss.idx - 1].s !== st.s;
     const next = isW ? `${cn(cur)} · ${st.t}` : ss.mode === 'sets' ? (exChange ? `${cn(cur)} · ${ss.rounds}×${st.t}` : T('Підхід ', 'Set ') + (st.r + 1) + T(' з ', ' of ') + ss.rounds) : T('Коло ', 'Round ') + (st.r + 1) + ` · ${cn(cur)} ${st.t}`;
-    const ttl = isW ? T('Розминка', 'Warm-up') : exChange ? T('Зміна вправи', 'Next exercise') : ss.mode === 'sets' ? T('Відпочинок', 'Rest') : T('Відпочинок після кола', 'Rest after the round');
+    const ttl = isW ? (wObj.id === 'base' ? T('Розминка', 'Warm-up') : T('Розминка · ', 'Warm-up · ') + L(wObj.n)) : exChange ? T('Зміна вправи', 'Next exercise') : ss.mode === 'sets' ? T('Відпочинок', 'Rest') : T('Відпочинок після кола', 'Rest after the round');
     h += `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px">
     <span class="label" style="color:${isW ? 'var(--ac)' : 'var(--teal)'};letter-spacing:.08em">${ttl}</span>
-    ${isW ? `<span class="mu" style="text-align:center;line-height:1.5;margin-top:-10px">${T('Суглоби, легке кардіо<br>і «вершник» 30–60 секунд', 'Joints, light cardio<br>and a 30–60 s horse stance')}</span>` : ''}
+    ${isW ? `<span class="mu" style="text-align:center;line-height:1.5;margin-top:-10px">${L(wObj.hint)}</span>` : ''}
     <div style="position:relative;width:250px;height:250px"><svg width="250" height="250" viewBox="0 0 260 260" aria-hidden="true"><circle cx="130" cy="130" r="116" fill="none" stroke="#17191C" stroke-width="14"/><circle data-ring cx="130" cy="130" r="116" fill="none" stroke="${isW ? '#C6F432' : '#5EEAD4'}" stroke-width="14" stroke-linecap="round" stroke-dasharray="728.8" stroke-dashoffset="${ringOff()}" transform="rotate(-90 130 130)"/></svg>
     <span data-timer class="disp tnum" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:58px">${fmtT((ss.phaseEnd - Date.now()) / 1000)}</span></div>
     <div class="col" style="align-items:center;gap:4px"><span class="mu" style="font-size:14px">${T('Далі', 'Next')}</span><span style="font-size:18px;font-weight:600;text-align:center">${next}</span></div></div>
@@ -701,7 +719,7 @@ function vEditor() {
   <div class="list">${p.slots.map(s => `<div class="li"><button class="grow col" data-a="openVariant" data-s="${s.slot}" style="background:none;border:none;text-align:left;padding:0;gap:2px"><span class="row" style="gap:4px;font-size:16px;font-weight:500">${s.n}<span style="color:var(--dim)">${ic('down', 14)}</span></span><span class="mu xs">${L(SLOTS[s.slot].name)}${s.unit ? ' · ' + s.unit : ''}</span></button>${stepper(s.reps, 'edReps', `data-s="${s.slot}"`)}</div>`).join('')}</div>
   <div class="list"><div class="li"><span class="grow" style="font-weight:500">${p.mode === 'circuits' ? T('Кіл', 'Rounds') : T('Підходів на вправу', 'Sets per exercise')}<br><span class="mu xs" style="font-weight:400">${S.roundsOverride && S.roundsOverride.day === day ? T('Змінено на сьогодні', 'Changed for today') : T('За програмою', 'Program default')}</span></span>${stepper(p.rounds, 'edRounds')}</div>
   <div class="li"><span class="grow" style="font-weight:500">${T('Відпочинок', 'Rest')}</span>${stepper(p.rest + ' ' + T('с', 's'), 'edRest')}</div>
-  <div class="li"><span class="grow" style="font-weight:500">${T('Розминка 5 хв', '5-min warm-up')}</span>${toggle(p.warmup, 'edWarm', T('Розминка', 'Warm-up'))}</div></div>
+  <div class="li"><button class="grow col" data-a="openWarmup" style="background:none;border:none;text-align:left;padding:0;gap:2px"><span class="row" style="gap:4px;font-size:16px;font-weight:500">${T('Розминка', 'Warm-up')}<span style="color:var(--dim)">${ic('down', 14)}</span></span><span class="mu xs">${L(p.warmupObj.n)} · ${p.warmupMin} ${T('хв', 'min')}</span></button>${toggle(p.warmup, 'edWarm', T('Розминка', 'Warm-up'))}</div></div>
   <div class="grid2"><div class="tile"><b style="font-size:20px">~${estMinutes(p)} ${T('хв', 'min')}</b><span class="mu xs">${T('приблизно', 'estimated')}</span></div><div class="tile"><b style="font-size:20px">${p.slots.reduce((a, s) => a + s.reps, 0) * p.rounds}</b><span class="mu xs">${T('повторень усього', 'total reps')}</span></div></div>
   <span class="mu sm" style="padding:0 4px">${T('База ', 'Base ') + S.base + T(' · схема ', ' · scheme ') + scheme(S.base)}. ${T('Базу й ціль можна змінити в налаштуваннях.', 'Change base and target in Settings.')}</span>
   <div style="flex:1"></div>
@@ -717,6 +735,16 @@ function vVariantSheet() {
     ${on ? `<div class="row between" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><span class="mu" style="font-size:14px">${T('Повторень у колі', 'Reps per round')}</span>${stepper(repsFor(slot, v.id), 'vReps')}</div>` : ''}</div>`; }).join('')}</div>
   <span class="mu sm" style="padding:0 4px;line-height:1.4">${T('Повторення запам’ятовуються для кожного варіанта. Зміна діє від сьогодні й далі.', 'Reps are remembered for each variation. The change applies from today on.')}</span>
   <button class="btn pri" data-a="closeSheet">${T('Готово', 'Done')}</button>`;
+}
+function vWarmupSheet() {
+  const sel = S.warmupType;
+  return `<div class="grab"></div><div class="col g4"><span class="label">${T('Перед колами', 'Before rounds')}</span><span class="disp" style="font-size:22px">${T('Розминка', 'Warm-up')}</span></div>
+  <div class="col g8">${WARMUPS.map(w => { const on = S.warmup && w.id === sel; return `<div style="padding:14px 16px;border-radius:18px;${on ? 'background:var(--s2);box-shadow:inset 0 0 0 2px var(--ac)' : 'background:#1C1E22'}">
+    <button data-a="wSel" data-id="${w.id}" style="display:flex;align-items:center;gap:12px;width:100%;padding:0;background:none;border:none;text-align:left;min-height:44px"><span style="width:22px;height:22px;flex-shrink:0;border-radius:50%;border:2px solid ${on ? 'var(--ac)' : '#3A3F46'};display:flex;align-items:center;justify-content:center"><span style="width:10px;height:10px;border-radius:50%;background:${on ? 'var(--ac)' : 'transparent'}"></span></span>
+    <span class="grow col" style="gap:2px"><span style="font-size:16px;font-weight:600">${L(w.n)}</span><span class="mu sm">${L(w.note)}</span></span></button>
+    ${on ? `<div class="row between" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><span class="mu" style="font-size:14px">${T('Тривалість', 'Duration')}</span>${stepper(S.warmupMin + ' ' + T('хв', 'min'), 'wMin')}</div>` : ''}</div>`; }).join('')}</div>
+  <button class="btn pri" data-a="closeSheet">${T('Готово', 'Done')}</button>
+  ${S.warmup ? `<button class="btn ghost" data-a="wOff">${T('Без розминки', 'Skip warm-up')}</button>` : ''}`;
 }
 function openLog(day) {
   const p = plan(day), ex = S.log[day];
@@ -822,7 +850,7 @@ function vSettings() {
   <div class="li"><span class="grow">${T('Ціль', 'Target')}<br><span class="mu xs">${scheme(S.target)}</span></span>${stepper(S.target, 'setTarget')}</div></div>
   <span class="label" style="padding:8px 4px 0">${T('Тренування', 'Workout')}</span>
   <div class="list"><div class="li"><span class="grow">${T('Відпочинок між колами', 'Rest between rounds')}</span>${stepper(S.rest + ' ' + T('с', 's'), 'edRest')}</div>
-  <div class="li"><span class="grow">${T('Розминка 5 хв', '5-min warm-up')}</span>${toggle(S.warmup, 'edWarm', T('Розминка', 'Warm-up'))}</div>
+  <div class="li"><button class="grow col" data-a="openWarmup" style="background:none;border:none;text-align:left;padding:0;gap:2px"><span class="row" style="gap:4px;font-size:16px">${T('Розминка', 'Warm-up')}<span style="color:var(--dim)">${ic('down', 14)}</span></span><span class="mu xs">${L(warmupOf(S.warmupType).n)} · ${S.warmupMin} ${T('хв', 'min')}</span></button>${toggle(S.warmup, 'edWarm', T('Розминка', 'Warm-up'))}</div>
   <div class="li"><span class="grow">${T('Звук наприкінці відпочинку', 'Sound when rest ends')}</span>${toggle(S.sound, 'setSound', T('Звук', 'Sound'))}</div></div>
   <span class="label" style="padding:8px 4px 0">${T('Дані', 'Data')}</span>
   <div class="list"><button class="li" data-a="exportOpen"><span class="grow">${T('Експорт щоденника', 'Export log')}${S.lastBackupAt ? `<br><span class="mu xs">${T('Остання копія: ', 'Last backup: ') + fmtDate(parseD(S.lastBackupAt))}</span>` : ''}</span><span class="mu">${ic('chev', 16)}</span></button>
@@ -882,7 +910,7 @@ function render() {
   lastSheetKey = curSheetKey;
   if (ui.sheet) {
     const k = ui.sheet.kind;
-    const inner = k === 'variant' ? vVariantSheet() : k === 'log' ? vLogSheet() : k === 'day' ? vDaySheet() : k === 'export' ? vExportSheet() : k === 'import' ? vImportSheet() : k === 'changelog' ? vChangelogSheet() : vConfirmSheet();
+    const inner = k === 'variant' ? vVariantSheet() : k === 'warmup' ? vWarmupSheet() : k === 'log' ? vLogSheet() : k === 'day' ? vDaySheet() : k === 'export' ? vExportSheet() : k === 'import' ? vImportSheet() : k === 'changelog' ? vChangelogSheet() : vConfirmSheet();
     h += `<div class="shw${sheetNoAnim}" data-a="sheetBg"><div class="sheet${sheetNoAnim}" role="dialog" aria-modal="true">${inner}</div></div>`;
   }
   document.getElementById('app').innerHTML = h;
@@ -931,6 +959,10 @@ const A = {
   openVariant: d => { ui.sheet = { kind: 'variant', slot: +d.s }; },
   vSel: d => { S.slotVariant[ui.sheet.slot] = d.id; },
   vReps: d => { const s = ui.sheet.slot, id = variantId(s); S.repsOverride[s + ':' + id] = Math.max(1, repsFor(s, id) + +d.d); },
+  openWarmup: () => { ui.sheet = { kind: 'warmup' }; },
+  wSel: d => { if (WARMUPS.some(w => w.id === d.id)) { S.warmup = true; S.warmupType = d.id; } },
+  wMin: d => { S.warmupMin = Math.min(15, Math.max(3, S.warmupMin + +d.d)); },
+  wOff: () => { S.warmup = false; ui.sheet = null; },
   closeSheet: () => { ui.sheet = null; },
   sheetBg: (d, e) => { if (e.target.classList.contains('shw')) ui.sheet = null; else return false; },
   edMode: d => { S.mode = d.m; },
