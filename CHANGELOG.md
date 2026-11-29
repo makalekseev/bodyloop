@@ -3,6 +3,12 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.4.0] — 2026-11-29
+
+### Added
+- Customizable cool-down sheet (`vCooldownSheet`) accessible from Home, Workout Editor, and Settings, including **Superman hold** (*Човник / супермен*) and **Deep squat hold** (*Глибокий присід*) with configurable duration (1–20 min).
+- Interactive cool-down checklist during workouts (`ss.phase === 'cooldown'`) with a built-in countdown timer (pause/resume, +30 s, audio cue on completion) for deep squat and other timed stretches.
+
 ## [1.3.0] — 2026-11-29
 
 ### Added

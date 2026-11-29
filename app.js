@@ -20,8 +20,12 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const CHANGELOG = [
+  { v: '1.4.0', d: '2026-11-29', items: [
+    { uk: 'Налаштовувана заминка: додано «Човник (супермен)» і «Глибокий присід» (1–20 хв)', en: 'Customizable cool-down: added Superman hold and Deep squat hold (1–20 min)' },
+    { uk: 'Інтерактивний чеклист і вбудований таймер зворотного відліку прямо в заминці', en: 'Interactive checklist and built-in countdown timer right inside the cool-down screen' }
+  ] },
   { v: '1.3.0', d: '2026-11-29', items: [
     { uk: 'Вибір варіанта розминки (зокрема гребний тренажер, біг/вело, скакалка) і тривалості 3–15 хв', en: 'Warm-up variation picker (including rowing machine, run/bike, jump rope) and 3–15 min duration' }
   ] },
@@ -125,6 +129,20 @@ const WARMUPS = [
     hint: { uk: 'М’які стрибки на носках,<br>можна робити короткі паузи', en: 'Soft jumps on your toes,<br>take short breaks as needed' } }
 ];
 const warmupOf = id => WARMUPS.find(w => w.id === id) || WARMUPS[0];
+const COOLDOWNS = [
+  { id: 'fold', n: { uk: 'Нахили до ніг', en: 'Forward fold' }, d: { uk: '60 с', en: '60 s' }, sec: 60 },
+  { id: 'lunge', n: { uk: 'Випади з розтяжкою', en: 'Lunge stretch' }, d: { uk: '2 × 30 с', en: '2 × 30 s' }, sec: 60 },
+  { id: 'superman', n: { uk: 'Човник (супермен)', en: 'Superman hold' }, d: { uk: '3 × 30 с', en: '3 × 30 s' }, sec: 90,
+    note: { uk: 'Лежачи на животі, підніми руки й ноги', en: 'Lie face down, lift arms and legs' } },
+  { id: 'squat', n: { uk: 'Глибокий присід', en: 'Deep squat hold' }, customMin: true,
+    note: { uk: 'П’яти на підлозі, спина розслаблена', en: 'Heels down, relax your back' } },
+  { id: 'chest', n: { uk: 'Розтяжка грудей біля стіни', en: 'Wall chest stretch' }, d: { uk: '45 с', en: '45 s' }, sec: 45 },
+  { id: 'catcow', n: { uk: 'Кішка-корова', en: 'Cat-cow' }, d: { uk: '10 разів', en: '10 reps' }, sec: 45 },
+  { id: 'butterfly', n: { uk: 'Метелик', en: 'Butterfly' }, d: { uk: '60 с', en: '60 s' }, sec: 60 },
+  { id: 'twist', n: { uk: 'Скрутка лежачи', en: 'Lying twist' }, d: { uk: '2 × 30 с', en: '2 × 30 s' }, sec: 60 }
+];
+const DEF_COOLDOWN = ['fold', 'lunge', 'chest', 'catcow'];
+const exWord = n => P(n, ['вправа', 'вправи', 'вправ'], ['exercise', 'exercises']);
 const TYPES = {
   train: { l: { uk: 'Тренування', en: 'Workout' }, c: '#C6F432' }, stretch: { l: { uk: 'Розтяжка', en: 'Stretch' }, c: '#B9A6FF' },
   rest: { l: { uk: 'Відпочинок', en: 'Rest' }, c: '#5EEAD4' }, sick: { l: { uk: 'Хворію', en: 'Sick' }, c: '#FF7A6B' }, test: { l: { uk: 'Тест', en: 'Test' }, c: '#F3F4F6' } };
@@ -157,7 +175,7 @@ const isValidDateStr = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(
 const isNumVal = v => v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
 const clampInt = (v, lo, hi, fb) => isNumVal(v) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : fb;
 function defaults() {
-  return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, warmupType: 'base', warmupMin: 5, sound: true, mode: 'circuits',
+  return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, warmupType: 'base', warmupMin: 5, cooldownIds: DEF_COOLDOWN.slice(), squatMin: 5, sound: true, mode: 'circuits',
     slotVariant: [null, null, null, null], repsOverride: {}, roundsOverride: null, events: {}, dayType: {}, log: {}, tests: {},
     lastLevelUpDay: 0, levelSnooze: 0, lastBackupAt: null, backupSnoozeUntil: null, introSeen: false, installDismissed: false, session: null };
 }
@@ -258,6 +276,8 @@ function sanitizeState(raw, opts = {}) {
     warmup: typeof raw.warmup === 'boolean' ? raw.warmup : d.warmup,
     warmupType: typeof raw.warmupType === 'string' && WARMUPS.some(w => w.id === raw.warmupType) ? raw.warmupType : d.warmupType,
     warmupMin: clampInt(raw.warmupMin, 3, 15, d.warmupMin),
+    cooldownIds: Array.isArray(raw.cooldownIds) ? [...new Set(raw.cooldownIds.filter(id => COOLDOWNS.some(c => c.id === id)))] : d.cooldownIds,
+    squatMin: clampInt(raw.squatMin, 1, 20, d.squatMin),
     sound: typeof raw.sound === 'boolean' ? raw.sound : d.sound,
     mode: raw.mode === 'sets' ? 'sets' : 'circuits',
     slotVariant,
@@ -385,10 +405,15 @@ function plan(day) {
   const slots = [0, 1, 2, 3].map(s => { const v = variantOf(s); return { slot: s, id: v.id, nObj: v.n, n: L(v.n), hint: L(v.hint), unit: v.unit ? L(v.unit) : '', reps: repsFor(s) }; });
   return { day, rounds, slots, mode: S.mode, tech: activeTech(day), rest: S.rest, warmup: S.warmup, warmupObj: warmupOf(S.warmupType), warmupMin: S.warmupMin };
 }
+const cooldownItems = () => COOLDOWNS.filter(c => S.cooldownIds.includes(c.id));
+const cooldownLabel = c => c.customMin ? S.squatMin + ' ' + T('хв', 'min') : L(c.d);
+const cooldownSec = c => c.customMin ? S.squatMin * 60 : (c.sec || 60);
+const cooldownTotalSec = () => cooldownItems().reduce((a, c) => a + cooldownSec(c), 0);
+const cooldownTotalMin = () => { const s = cooldownTotalSec(); return s ? Math.max(1, Math.round(s / 60)) : 0; };
 function estMinutes(p) {
   const steps = p.rounds * 4;
   const rests = p.mode === 'sets' ? (steps - 1) * p.rest : (p.rounds - 1) * p.rest;
-  return Math.round((steps * 35 + rests + (p.warmup ? p.warmupMin * 60 : 0) + 240) / 60);
+  return Math.round((steps * 35 + rests + (p.warmup ? p.warmupMin * 60 : 0) + cooldownTotalSec()) / 60);
 }
 const defType = d => isTestDay(d) ? 'test' : (d % 7 === 0 ? 'stretch' : 'train');
 function levelUpReady(day) {
@@ -594,7 +619,7 @@ function vPlanCard(p) {
   <div class="planbox col" style="gap:0"><div class="row" style="padding-bottom:8px"><span class="mu sm" style="width:18px;font-weight:600">${p.warmup ? 2 : 1}</span><span class="grow" style="font-weight:500">${T('Основна частина', 'Main part')}</span><span class="badge">${badge}</span></div>
   ${p.slots.map(s => `<button class="exrow" data-a="openVariant" data-s="${s.slot}"><span class="grow row g8" style="gap:8px;flex-wrap:wrap">${s.n}${techPill}</span><span class="disp" style="font-size:16px;min-width:32px;text-align:right">${s.reps}</span><span style="color:var(--dim)">${ic('chev', 16)}</span></button>`).join('')}
   <div class="row xs" style="margin-top:6px;padding:10px 12px;border-radius:12px;background:#1B1D21;color:var(--mu);font-size:13px;line-height:1.4;gap:8px"><span style="color:var(--ac);flex-shrink:0">${ic('up', 16)}</span><span>${note}</span></div></div>
-  <div class="row planbox"><span class="mu sm" style="width:18px;font-weight:600">${p.warmup ? 3 : 2}</span><span class="grow" style="font-weight:500">${T('Заминка й розтяжка', 'Cool-down and stretch')}</span><span class="mu" style="font-size:14px">5 ${T('хв', 'min')}</span></div></div>`;
+  ${(() => { const cds = cooldownItems(); if (!cds.length) return ''; const hasSq = S.cooldownIds.includes('squat'); const sub = `${cds.length} ${exWord(cds.length)}${hasSq ? ` · ${T('присід ', 'squat ')}${S.squatMin} ${T('хв', 'min')}` : ''}`; return `<button class="row planbox" data-a="openCooldown" style="border:none;width:100%;text-align:left;min-height:48px"><span class="mu sm" style="width:18px;font-weight:600">${p.warmup ? 3 : 2}</span><span class="grow col" style="gap:2px"><span style="font-weight:500">${T('Заминка й розтяжка', 'Cool-down and stretch')}</span><span class="mu xs">${sub}</span></span><span class="mu" style="font-size:14px">${cooldownTotalMin()} ${T('хв', 'min')}</span><span style="color:var(--dim)">${ic('chev', 16)}</span></button>`; })()}</div>`;
 }
 function vDoneCard(day, log) {
   const t = TYPES[log.type];
@@ -627,7 +652,7 @@ function restAfter(i) {
 function stepDone() {
   const ss = S.session;
   ss.done[ss.idx] = ss.reps;
-  if (ss.idx >= ss.steps.length - 1) { ss.phase = 'cooldown'; }
+  if (ss.idx >= ss.steps.length - 1) { ss.phase = cooldownItems().length ? 'cooldown' : 'finish'; ss.cdDone = {}; ss.cdTimer = null; }
   else {
     const r = restAfter(ss.idx);
     ss.idx++; ss.reps = ss.steps[ss.idx].t;
@@ -689,7 +714,24 @@ function vWorkout() {
     }
     h += `<button class="btn pri big" data-a="stepDone">${doneLabel}</button>`;
   } else if (ss.phase === 'cooldown') {
-    h += `<div class="col g10" style="flex:1"><span class="disp" style="font-size:26px">${T('Заминка', 'Cool-down')}</span><span class="mu">${T('Кілька хвилин легкої розтяжки, поки відновлюється дихання.', 'A few minutes of light stretching while your breathing settles.')}</span>${STRETCH.slice(0, 4).map(s => `<div class="row between planbox" style="font-size:15px;background:var(--s1)"><span>${L(s[0])}</span><span class="mu">${L(s[1])}</span></div>`).join('')}</div><button class="btn pri big" data-a="toFinish">${T('Завершити тренування', 'Finish workout')}</button>`;
+    const cds = cooldownItems();
+    const cdDone = ss.cdDone || {};
+    const ct = ss.cdTimer;
+    let timerCard = '';
+    if (ct) {
+      const cObj = COOLDOWNS.find(x => x.id === ct.id);
+      const left = ct.end ? Math.max(0, (ct.end - Date.now()) / 1000) : Math.max(0, ct.pausedLeft || 0);
+      const pct = ct.total ? Math.min(100, Math.max(0, (1 - left / ct.total) * 100)) : 0;
+      timerCard = `<div class="evcard" style="gap:12px"><div class="row between"><div class="col g4"><span class="label" style="color:var(--ac)">${T('Таймер заминки', 'Cool-down timer')}</span><span style="font-size:16px;font-weight:600">${cObj ? L(cObj.n) : ''}</span></div><span data-cd-timer class="disp tnum" style="font-size:32px;color:var(--ac)">${fmtT(left)}</span></div>
+      <div class="bar"><i data-cd-bar style="width:${pct.toFixed(1)}%"></i></div>
+      <div class="row" style="gap:8px"><button class="btn pri grow" style="height:44px;border-radius:14px;font-size:15px" data-a="cdTimerToggle">${ct.end ? T('Пауза', 'Pause') : T('Продовжити', 'Resume')}</button><button class="btn" style="height:44px;border-radius:14px;font-size:15px;width:auto;padding:0 16px;background:none;border:1px solid var(--acline);color:var(--tx)" data-a="cdTimerAdd">+30 ${T('с', 's')}</button><button class="ibtn" data-a="cdTimerStop" aria-label="${T('Зупинити таймер', 'Stop timer')}" style="background:none;border:1px solid var(--acline);color:var(--tx)">${ic('x', 18)}</button></div></div>`;
+    }
+    const rows = cds.map(c => {
+      const done = !!cdDone[c.id];
+      const running = ct && ct.id === c.id;
+      return `<div class="row" style="min-height:58px;padding:6px 8px 6px 14px;border-radius:18px;gap:8px;${done ? 'background:var(--acbg)' : running ? 'background:var(--s2);box-shadow:inset 0 0 0 1.5px var(--ac)' : 'background:var(--s1)'}"><button data-a="cdTick" data-id="${c.id}" class="row grow" style="background:none;border:none;text-align:left;padding:4px 0;min-height:44px;gap:12px"><span style="width:24px;height:24px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;${done ? 'background:var(--ac);color:var(--ink)' : 'border:2px solid var(--line)'}">${done ? ic('check', 14, 3) : ''}</span><span class="grow col" style="gap:2px"><span style="font-size:15px;font-weight:500">${L(c.n)}</span><span class="mu xs">${cooldownLabel(c)}${c.note ? ' · ' + L(c.note) : ''}</span></span></button><button data-a="cdTimerStart" data-id="${c.id}" aria-label="${T('Таймер', 'Timer')}: ${L(c.n)}" class="ibtn" style="${running ? 'background:var(--ac);color:var(--ink)' : 'background:var(--s2);color:var(--tx)'}">${running && ct.end ? ic('pause', 16) : ic('play', 16)}</button></div>`;
+    }).join('');
+    h += `<div class="col g10" style="flex:1"><span class="disp" style="font-size:26px">${T('Заминка', 'Cool-down')}</span><span class="mu">${T('Позначай вправи по ходу або запускай таймер прямо тут.', 'Tick exercises off as you go, or run the timer right here.')}</span>${timerCard}<div class="col g8">${rows}</div></div><button class="btn pri big" data-a="toFinish">${T('Завершити тренування', 'Finish workout')}</button>`;
   } else {
     const total = Object.values(ss.done).reduce((a, b) => a + b, 0);
     h += `<div class="col" style="flex:1;justify-content:center;gap:22px"><span style="width:72px;height:72px;border-radius:50%;background:var(--ac);color:var(--ink);display:flex;align-items:center;justify-content:center">${ic('check', 34, 2.5)}</span><h1 class="h1" style="font-size:28px">${T('День ' + ss.day + ' виконано', 'Day ' + ss.day + ' done')}</h1>
@@ -719,7 +761,8 @@ function vEditor() {
   <div class="list">${p.slots.map(s => `<div class="li"><button class="grow col" data-a="openVariant" data-s="${s.slot}" style="background:none;border:none;text-align:left;padding:0;gap:2px"><span class="row" style="gap:4px;font-size:16px;font-weight:500">${s.n}<span style="color:var(--dim)">${ic('down', 14)}</span></span><span class="mu xs">${L(SLOTS[s.slot].name)}${s.unit ? ' · ' + s.unit : ''}</span></button>${stepper(s.reps, 'edReps', `data-s="${s.slot}"`)}</div>`).join('')}</div>
   <div class="list"><div class="li"><span class="grow" style="font-weight:500">${p.mode === 'circuits' ? T('Кіл', 'Rounds') : T('Підходів на вправу', 'Sets per exercise')}<br><span class="mu xs" style="font-weight:400">${S.roundsOverride && S.roundsOverride.day === day ? T('Змінено на сьогодні', 'Changed for today') : T('За програмою', 'Program default')}</span></span>${stepper(p.rounds, 'edRounds')}</div>
   <div class="li"><span class="grow" style="font-weight:500">${T('Відпочинок', 'Rest')}</span>${stepper(p.rest + ' ' + T('с', 's'), 'edRest')}</div>
-  <div class="li"><button class="grow col" data-a="openWarmup" style="background:none;border:none;text-align:left;padding:0;gap:2px"><span class="row" style="gap:4px;font-size:16px;font-weight:500">${T('Розминка', 'Warm-up')}<span style="color:var(--dim)">${ic('down', 14)}</span></span><span class="mu xs">${L(p.warmupObj.n)} · ${p.warmupMin} ${T('хв', 'min')}</span></button>${toggle(p.warmup, 'edWarm', T('Розминка', 'Warm-up'))}</div></div>
+  <div class="li"><button class="grow col" data-a="openWarmup" style="background:none;border:none;text-align:left;padding:0;gap:2px"><span class="row" style="gap:4px;font-size:16px;font-weight:500">${T('Розминка', 'Warm-up')}<span style="color:var(--dim)">${ic('down', 14)}</span></span><span class="mu xs">${L(p.warmupObj.n)} · ${p.warmupMin} ${T('хв', 'min')}</span></button>${toggle(p.warmup, 'edWarm', T('Розминка', 'Warm-up'))}</div>
+  <button class="li" data-a="openCooldown"><span class="grow col" style="gap:2px"><span style="font-weight:500">${T('Заминка', 'Cool-down')}</span><span class="mu xs">${(() => { const n = cooldownItems().length; return n ? `${n} ${exWord(n)} · ~${cooldownTotalMin()} ${T('хв', 'min')}` : T('Вимкнено', 'Off'); })()}</span></span><span class="mu">${ic('chev', 16)}</span></button></div>
   <div class="grid2"><div class="tile"><b style="font-size:20px">~${estMinutes(p)} ${T('хв', 'min')}</b><span class="mu xs">${T('приблизно', 'estimated')}</span></div><div class="tile"><b style="font-size:20px">${p.slots.reduce((a, s) => a + s.reps, 0) * p.rounds}</b><span class="mu xs">${T('повторень усього', 'total reps')}</span></div></div>
   <span class="mu sm" style="padding:0 4px">${T('База ', 'Base ') + S.base + T(' · схема ', ' · scheme ') + scheme(S.base)}. ${T('Базу й ціль можна змінити в налаштуваннях.', 'Change base and target in Settings.')}</span>
   <div style="flex:1"></div>
@@ -745,6 +788,16 @@ function vWarmupSheet() {
     ${on ? `<div class="row between" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><span class="mu" style="font-size:14px">${T('Тривалість', 'Duration')}</span>${stepper(S.warmupMin + ' ' + T('хв', 'min'), 'wMin')}</div>` : ''}</div>`; }).join('')}</div>
   <button class="btn pri" data-a="closeSheet">${T('Готово', 'Done')}</button>
   ${S.warmup ? `<button class="btn ghost" data-a="wOff">${T('Без розминки', 'Skip warm-up')}</button>` : ''}`;
+}
+function vCooldownSheet() {
+  const isDef = S.cooldownIds.length === DEF_COOLDOWN.length && DEF_COOLDOWN.every(id => S.cooldownIds.includes(id)) && S.squatMin === 5;
+  return `<div class="grab"></div><div class="col g4"><span class="label">${T('Після кіл', 'After rounds')}</span><span class="disp" style="font-size:22px">${T('Заминка', 'Cool-down')}</span></div>
+  <div class="col g8">${COOLDOWNS.map(c => { const on = S.cooldownIds.includes(c.id); return `<div style="padding:12px 14px;border-radius:18px;${on ? 'background:var(--s2);box-shadow:inset 0 0 0 2px var(--ac)' : 'background:#1C1E22'}">
+    <button data-a="cdToggle" data-id="${c.id}" style="display:flex;align-items:center;gap:12px;width:100%;padding:0;background:none;border:none;text-align:left;min-height:44px"><span style="width:24px;height:24px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;${on ? 'background:var(--ac);color:var(--ink)' : 'border:2px solid #3A3F46'}">${on ? ic('check', 14, 3) : ''}</span>
+    <span class="grow col" style="gap:2px"><span style="font-size:15px;font-weight:600">${L(c.n)}</span>${c.note ? `<span class="mu xs">${L(c.note)}</span>` : ''}</span><span class="mu sm" style="white-space:nowrap">${cooldownLabel(c)}</span></button>
+    ${on && c.customMin ? `<div class="row between" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><span class="mu" style="font-size:14px">${T('Тривалість', 'Duration')}</span>${stepper(S.squatMin + ' ' + T('хв', 'min'), 'cdSquatMin')}</div>` : ''}</div>`; }).join('')}</div>
+  <button class="btn pri" data-a="closeSheet">${T('Готово', 'Done')}</button>
+  ${isDef ? '' : `<button class="btn ghost" data-a="cdReset">${T('За програмою', 'Reset to default')}</button>`}`;
 }
 function openLog(day) {
   const p = plan(day), ex = S.log[day];
@@ -851,6 +904,7 @@ function vSettings() {
   <span class="label" style="padding:8px 4px 0">${T('Тренування', 'Workout')}</span>
   <div class="list"><div class="li"><span class="grow">${T('Відпочинок між колами', 'Rest between rounds')}</span>${stepper(S.rest + ' ' + T('с', 's'), 'edRest')}</div>
   <div class="li"><button class="grow col" data-a="openWarmup" style="background:none;border:none;text-align:left;padding:0;gap:2px"><span class="row" style="gap:4px;font-size:16px">${T('Розминка', 'Warm-up')}<span style="color:var(--dim)">${ic('down', 14)}</span></span><span class="mu xs">${L(warmupOf(S.warmupType).n)} · ${S.warmupMin} ${T('хв', 'min')}</span></button>${toggle(S.warmup, 'edWarm', T('Розминка', 'Warm-up'))}</div>
+  <button class="li" data-a="openCooldown"><span class="grow col" style="gap:2px"><span>${T('Заминка', 'Cool-down')}</span><span class="mu xs">${(() => { const n = cooldownItems().length; return n ? `${n} ${exWord(n)} · ~${cooldownTotalMin()} ${T('хв', 'min')}` : T('Вимкнено', 'Off'); })()}</span></span><span class="mu">${ic('chev', 16)}</span></button>
   <div class="li"><span class="grow">${T('Звук наприкінці відпочинку', 'Sound when rest ends')}</span>${toggle(S.sound, 'setSound', T('Звук', 'Sound'))}</div></div>
   <span class="label" style="padding:8px 4px 0">${T('Дані', 'Data')}</span>
   <div class="list"><button class="li" data-a="exportOpen"><span class="grow">${T('Експорт щоденника', 'Export log')}${S.lastBackupAt ? `<br><span class="mu xs">${T('Остання копія: ', 'Last backup: ') + fmtDate(parseD(S.lastBackupAt))}</span>` : ''}</span><span class="mu">${ic('chev', 16)}</span></button>
@@ -910,7 +964,7 @@ function render() {
   lastSheetKey = curSheetKey;
   if (ui.sheet) {
     const k = ui.sheet.kind;
-    const inner = k === 'variant' ? vVariantSheet() : k === 'warmup' ? vWarmupSheet() : k === 'log' ? vLogSheet() : k === 'day' ? vDaySheet() : k === 'export' ? vExportSheet() : k === 'import' ? vImportSheet() : k === 'changelog' ? vChangelogSheet() : vConfirmSheet();
+    const inner = k === 'variant' ? vVariantSheet() : k === 'warmup' ? vWarmupSheet() : k === 'cooldown' ? vCooldownSheet() : k === 'log' ? vLogSheet() : k === 'day' ? vDaySheet() : k === 'export' ? vExportSheet() : k === 'import' ? vImportSheet() : k === 'changelog' ? vChangelogSheet() : vConfirmSheet();
     h += `<div class="shw${sheetNoAnim}" data-a="sheetBg"><div class="sheet${sheetNoAnim}" role="dialog" aria-modal="true">${inner}</div></div>`;
   }
   document.getElementById('app').innerHTML = h;
@@ -963,6 +1017,45 @@ const A = {
   wSel: d => { if (WARMUPS.some(w => w.id === d.id)) { S.warmup = true; S.warmupType = d.id; } },
   wMin: d => { S.warmupMin = Math.min(15, Math.max(3, S.warmupMin + +d.d)); },
   wOff: () => { S.warmup = false; ui.sheet = null; },
+  openCooldown: () => { ui.sheet = { kind: 'cooldown' }; },
+  cdToggle: d => {
+    if (!COOLDOWNS.some(c => c.id === d.id)) return;
+    const i = S.cooldownIds.indexOf(d.id);
+    if (i >= 0) S.cooldownIds.splice(i, 1);
+    else S.cooldownIds.push(d.id);
+  },
+  cdSquatMin: d => { S.squatMin = Math.min(20, Math.max(1, S.squatMin + +d.d)); },
+  cdReset: () => { S.cooldownIds = DEF_COOLDOWN.slice(); S.squatMin = 5; },
+  cdTick: d => {
+    const ss = S.session; if (!ss) return;
+    ss.cdDone = ss.cdDone || {};
+    ss.cdDone[d.id] = !ss.cdDone[d.id];
+    if (ss.cdDone[d.id] && ss.cdTimer && ss.cdTimer.id === d.id) ss.cdTimer = null;
+  },
+  cdTimerStart: d => {
+    const ss = S.session; if (!ss) return;
+    const c = COOLDOWNS.find(x => x.id === d.id); if (!c) return;
+    unlockAudio();
+    if (ss.cdTimer && ss.cdTimer.id === c.id) {
+      if (ss.cdTimer.end) { ss.cdTimer.pausedLeft = Math.max(0, (ss.cdTimer.end - Date.now()) / 1000); ss.cdTimer.end = 0; }
+      else { ss.cdTimer.end = Date.now() + (ss.cdTimer.pausedLeft || cooldownSec(c)) * 1000; ss.cdTimer.pausedLeft = 0; }
+      return;
+    }
+    const sec = cooldownSec(c);
+    ss.cdTimer = { id: c.id, total: sec, end: Date.now() + sec * 1000, pausedLeft: 0 };
+  },
+  cdTimerToggle: () => {
+    const ss = S.session; if (!ss || !ss.cdTimer) return;
+    unlockAudio();
+    if (ss.cdTimer.end) { ss.cdTimer.pausedLeft = Math.max(0, (ss.cdTimer.end - Date.now()) / 1000); ss.cdTimer.end = 0; }
+    else { ss.cdTimer.end = Date.now() + (ss.cdTimer.pausedLeft || 0) * 1000; ss.cdTimer.pausedLeft = 0; }
+  },
+  cdTimerAdd: () => {
+    const ss = S.session; if (!ss || !ss.cdTimer) return;
+    if (ss.cdTimer.end) { ss.cdTimer.end += 30000; ss.cdTimer.total = Math.max(ss.cdTimer.total, (ss.cdTimer.end - Date.now()) / 1000); }
+    else { ss.cdTimer.pausedLeft = (ss.cdTimer.pausedLeft || 0) + 30; ss.cdTimer.total = Math.max(ss.cdTimer.total, ss.cdTimer.pausedLeft); }
+  },
+  cdTimerStop: () => { if (S.session) S.session.cdTimer = null; },
   closeSheet: () => { ui.sheet = null; },
   sheetBg: (d, e) => { if (e.target.classList.contains('shw')) ui.sheet = null; else return false; },
   edMode: d => { S.mode = d.m; },
@@ -1011,7 +1104,7 @@ const A = {
   stepDone: () => { unlockAudio(); stepDone(); return false; },
   restAdd: () => { unlockAudio(); const ss = S.session; ss.phaseEnd += 15000; ss.phaseTotal = Math.max(ss.phaseTotal, (ss.phaseEnd - Date.now()) / 1000); },
   restSkip: () => { unlockAudio(); S.session.phase = 'work'; },
-  toFinish: () => { S.session.phase = 'finish'; },
+  toFinish: () => { S.session.cdTimer = null; S.session.phase = 'finish'; },
   rate: d => { ui.rating = d.r; },
   finishWorkout: () => { if (!ui.rating) return false; finishWorkout(); return false; },
   wkClose: () => { confirmSheet({ title: () => T('Перервати тренування?', 'Stop the workout?'), text: () => T('Зроблені підходи не збережуться. Можна повернутися й продовжити.', 'Completed sets won’t be saved. You can go back and continue.'), yes: 'wkAbort', yesL: () => T('Перервати', 'Stop'), noL: () => T('Продовжити', 'Continue'), danger: true }); return false; },
@@ -1178,6 +1271,16 @@ function tickWorkout() {
     if (left <= 0) { ss.phase = 'work'; save(); beep(); render(); return; }
     const t = document.querySelector('[data-timer]'); if (t) t.textContent = fmtT(left);
     const r = document.querySelector('[data-ring]'); if (r) r.setAttribute('stroke-dashoffset', ringOff());
+  } else if (ss.phase === 'cooldown' && ss.cdTimer && ss.cdTimer.end) {
+    const left = (ss.cdTimer.end - Date.now()) / 1000;
+    if (left <= 0) {
+      ss.cdDone = ss.cdDone || {};
+      ss.cdDone[ss.cdTimer.id] = true;
+      ss.cdTimer = null;
+      save(); beep(); toast(T('Час вийшов!', 'Time’s up!')); render(); return;
+    }
+    const t = document.querySelector('[data-cd-timer]'); if (t) t.textContent = fmtT(left);
+    const b = document.querySelector('[data-cd-bar]'); if (b && ss.cdTimer.total) b.style.width = Math.min(100, Math.max(0, (1 - left / ss.cdTimer.total) * 100)).toFixed(1) + '%';
   }
 }
 function syncTimer() {
