@@ -3,6 +3,18 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.2.7] — 2026-11-29
+
+### Added
+- Dismissible in-app **Add to Home Screen** install prompt when opened in a regular browser (`!standalone`): tailored hint for iOS Safari and 1-tap `beforeinstallprompt` install button on Android Chrome.
+- Dark `color-scheme` meta/CSS for native iOS date pickers and scrollbars, plus `<link rel="canonical">`.
+- `id` and `categories` fields in `manifest.webmanifest`.
+- `AGENTS.md` repository rules and MIT `LICENSE`.
+
+### Changed
+- Clarified privacy note in Settings to reflect local-only workout data alongside anonymous, cookie-free usage analytics.
+- Updated `README.md` project structure to include `og-image.png`, `CHANGELOG.md`, `AGENTS.md`, and `LICENSE`.
+
 ## [1.2.6] — 2026-11-29
 
 ### Added

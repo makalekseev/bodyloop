@@ -20,8 +20,12 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.2.6';
+const VERSION = '1.2.7';
 const CHANGELOG = [
+  { v: '1.2.7', d: '2026-11-29', items: [
+    { uk: 'Підказка «Додай на початковий екран» для тих, хто відкрив у браузері (iOS Safari + Android)', en: 'Dismissible “Add to Home Screen” install hint when opened in a browser (iOS Safari + Android)' },
+    { uk: 'Темна системна тема (color-scheme: dark) для нативного пікера дати й скролбарів', en: 'Dark system color-scheme for native date pickers and scrollbars' }
+  ] },
   { v: '1.2.6', d: '2026-11-29', items: [
     { uk: 'Брендове прев’ю (Open Graph + картка 1200×630) для посилань у Telegram, iMessage та месенджерах', en: 'Branded Open Graph link preview card (1200×630) for Telegram, iMessage, and messengers' }
   ] },
@@ -141,7 +145,7 @@ const clampInt = (v, lo, hi, fb) => isNumVal(v) ? Math.min(hi, Math.max(lo, Math
 function defaults() {
   return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, sound: true, mode: 'circuits',
     slotVariant: [null, null, null, null], repsOverride: {}, roundsOverride: null, events: {}, dayType: {}, log: {}, tests: {},
-    lastLevelUpDay: 0, levelSnooze: 0, lastBackupAt: null, backupSnoozeUntil: null, introSeen: false, session: null };
+    lastLevelUpDay: 0, levelSnooze: 0, lastBackupAt: null, backupSnoozeUntil: null, introSeen: false, installDismissed: false, session: null };
 }
 function sanitizeSlotEntry(s) {
   if (!isObj(s)) return null;
@@ -252,6 +256,7 @@ function sanitizeState(raw, opts = {}) {
     lastBackupAt: isValidDateStr(raw.lastBackupAt) ? raw.lastBackupAt : null,
     backupSnoozeUntil: isValidDateStr(raw.backupSnoozeUntil) ? raw.backupSnoozeUntil : null,
     introSeen: typeof raw.introSeen === 'boolean' ? raw.introSeen : Object.keys(log).length > 0,
+    installDismissed: typeof raw.installDismissed === 'boolean' ? raw.installDismissed : false,
     session: dropSession ? null : sanitizeSession(raw.session)
   };
 }
@@ -508,6 +513,17 @@ function vHome() {
   }
   return h + '</div>';
 }
+let deferredInstall = null;
+const isStandalone = () => !!(navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches));
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+function vInstallCard() {
+  if (S.introSeen !== true || S.installDismissed || isStandalone()) return '';
+  if (deferredInstall) {
+    return `<div class="card col g10" style="border:1px solid var(--line)"><div class="row" style="align-items:flex-start"><span style="width:40px;height:40px;flex-shrink:0;border-radius:12px;background:var(--s2);color:var(--ac);display:flex;align-items:center;justify-content:center">${ic('share', 19)}</span><div class="col g4"><span style="font-weight:600">${T('Встанови як застосунок', 'Install as an app')}</span><span class="mu" style="font-size:14px;line-height:1.45">${T('Відкриватиметься на весь екран і працюватиме офлайн.', 'Opens full-screen and works offline.')}</span></div></div><div class="grid2" style="gap:8px"><button class="btn pri" style="height:44px;border-radius:14px;font-size:15px" data-a="installApp">${T('Встановити', 'Install')}</button><button class="btn sec" style="height:44px;border-radius:14px;font-size:15px" data-a="installDismiss">${T('Не зараз', 'Not now')}</button></div></div>`;
+  }
+  if (!isIOS()) return '';
+  return `<div class="card col g10" style="border:1px solid var(--line)"><div class="row" style="align-items:flex-start"><span style="width:40px;height:40px;flex-shrink:0;border-radius:12px;background:var(--s2);color:var(--ac);display:flex;align-items:center;justify-content:center">${ic('share', 19)}</span><div class="col g4 grow"><span style="font-weight:600">${T('Додай на початковий екран', 'Add to Home Screen')}</span><span class="mu" style="font-size:14px;line-height:1.45">${T('У Safari натисни «Поділитися» → «На початковий екран» — буде повний екран і надійніше збереження даних.', 'In Safari, tap Share → Add to Home Screen for full-screen mode and safer data storage.')}</span></div><button class="ibtn" data-a="installDismiss" aria-label="${T('Закрити', 'Close')}" style="background:var(--s2);color:var(--mu)">${ic('x', 18)}</button></div></div>`;
+}
 function backupReminderDue() {
   const logs = Object.keys(S.log).length;
   const hasTests = Object.keys(S.tests).length > 0;
@@ -547,6 +563,7 @@ function vCards(day) {
   if (day === 22 || day === 43) h += `<div class="row" style="min-height:52px;padding:0 16px;border-radius:16px;background:var(--s1)"><span style="color:var(--ac)">${ic('up', 18)}</span><span class="grow" style="font-size:14px">${T('Сьогодні +1 коло: тепер їх ' + roundsFor(day) + '. Повторення ті самі.', 'One more round today: ' + roundsFor(day) + ' in total. Reps stay the same.')}</span></div>`;
   if (levelUpReady(day)) h += `<div class="evcard"><div class="row" style="align-items:flex-start"><span class="evicon">${ic('up')}</span><div class="col g4"><span style="font-weight:600">${T('Готовий до ', 'Ready for ') + scheme(S.base + 1)}?</span><span style="font-size:14px;line-height:1.45;color:#C9D0B8">${T('Три тренування поспіль минули легко. Можна додати по кроку в кожній вправі.', 'Your last three workouts felt easy. You can add one step to each exercise.')}</span></div></div><div class="grid2" style="gap:8px"><button class="btn pri" style="height:44px;border-radius:14px;font-size:15px" data-a="levelUp">${T('Так', 'Yes')}</button><button class="btn" style="${ghostBtn}" data-a="levelSnooze">${T('Пізніше', 'Later')}</button></div></div>`;
   if (day <= 7 && !S.tests.start && !isTestDay(day)) h += `<button class="row" data-a="openTest" data-cp="start" style="min-height:52px;padding:0 12px 0 16px;border-radius:16px;background:var(--s1);border:none;text-align:left;width:100%"><span class="grow" style="font-size:14px">${T('Зафіксуй стартові показники — щоб бачити прогрес', 'Record your starting numbers to track progress')}</span><span class="mu">${ic('chev', 16)}</span></button>`;
+  h += vInstallCard();
   if (backupReminderDue()) h += `<div class="card col g10" style="border:1px solid var(--line)"><div class="row" style="align-items:flex-start"><span style="width:40px;height:40px;flex-shrink:0;border-radius:12px;background:var(--s2);color:var(--ac);display:flex;align-items:center;justify-content:center">${ic('share', 19)}</span><div class="col g4"><span style="font-weight:600">${T('Збережи копію щоденника', 'Save a backup of your log')}</span><span class="mu" style="font-size:14px;line-height:1.45">${T('Усі дані лише на цьому телефоні. Збережи файл в iCloud або Telegram за 1 тап.', 'All data stays on this phone only. Save a file to iCloud or Telegram in one tap.')}</span></div></div><div class="grid2" style="gap:8px"><button class="btn pri" style="height:44px;border-radius:14px;font-size:15px" data-a="backupNow">${T('Зберегти копію', 'Save backup')}</button><button class="btn sec" style="height:44px;border-radius:14px;font-size:15px" data-a="backupSnooze">${T('Пізніше', 'Later')}</button></div></div>`;
   return h;
 }
@@ -812,7 +829,7 @@ function vSettings() {
   <button class="li" data-a="importOpen"><span class="grow">${T('Імпорт з файлу або тексту', 'Import from file or text')}</span><span class="mu">${ic('chev', 16)}</span></button>
   ${backupSnap ? `<button class="li" data-a="restoreBackupOpen"><span class="grow">${T('Відновити попередню копію', 'Restore previous backup')}<br><span class="mu xs">${T('Від ', 'From ') + fmtDate(parseD(backupSnap.savedAt))}</span></span><span class="mu">${ic('chev', 16)}</span></button>` : ''}
   <button class="li" data-a="resetOpen" style="color:var(--cor);font-weight:500">${T('Почати програму заново', 'Restart the program')}</button></div>
-  <span class="mu sm" style="padding:0 4px;line-height:1.5">${T('Усі дані зберігаються лише на цьому пристрої', 'All data stays on this device only')}${storageOk ? '' : T(' — <b style="color:var(--cor)">але зараз браузер не дає їх зберігати</b>', ' — <b style="color:var(--cor)">but the browser is not letting it save right now</b>')}. ${T('Час від часу роби експорт, щоб не втратити щоденник.', 'Export from time to time so you don’t lose your log.')}</span>
+  <span class="mu sm" style="padding:0 4px;line-height:1.5">${T('Щоденник і заміри зберігаються лише на цьому пристрої', 'Your log and check-ins stay on this device only')}${storageOk ? '' : T(' — <b style="color:var(--cor)">але зараз браузер не дає їх зберігати</b>', ' — <b style="color:var(--cor)">but the browser is not letting it save right now</b>')}. ${T('Збирається лише анонімна статистика відвідувань без cookies. Час від часу роби експорт, щоб не втратити щоденник.', 'Only anonymous, cookie-free usage stats are collected. Export from time to time so you don’t lose your log.')}</span>
   <button data-a="changelogOpen" class="row" style="min-height:44px;padding:0 4px;background:none;border:none;color:var(--mu);font-size:13px;gap:6px;align-self:flex-start"><span>Bodyloop · v${VERSION}</span><span>·</span><span style="color:var(--ac);font-weight:500">${T('Що нового', 'What’s new')}</span></button></div>`;
 }
 function vChangelogSheet() {
@@ -900,6 +917,16 @@ const A = {
   openHelp: () => { ui.overlay = 'help'; track('help_open'); },
   introDismiss: () => { if (!S.introSeen) track('intro_dismiss', { via: 'card' }); S.introSeen = true; },
   helpDone: () => { if (!S.introSeen) track('intro_dismiss', { via: 'help' }); S.introSeen = true; ui.overlay = null; },
+  installDismiss: () => { S.installDismissed = true; },
+  installApp: () => {
+    if (!deferredInstall) return false;
+    const p = deferredInstall; deferredInstall = null;
+    try {
+      p.prompt();
+      Promise.resolve(p.userChoice).then(r => { if (r && r.outcome === 'accepted') S.installDismissed = true; save(); render(); }, () => render());
+    } catch (e) {}
+    return false;
+  },
   closeOv: () => { ui.overlay = null; },
   openVariant: d => { ui.sheet = { kind: 'variant', slot: +d.s }; },
   vSel: d => { S.slotVariant[ui.sheet.slot] = d.id; },
@@ -998,7 +1025,7 @@ const A = {
     ui.sheet = null; toast(T('Попередню копію відновлено', 'Previous backup restored'));
   },
   resetOpen: () => { confirmSheet({ title: () => T('Почати заново?', 'Start over?'), text: () => T('Щоденник, заміри й налаштування буде видалено. Автоматично збережемо аварійну копію в Налаштуваннях.', 'Your log, check-ins and settings will be deleted. An emergency backup will be kept in Settings.'), yes: 'resetDo', yesL: () => T('Видалити й почати', 'Delete and restart'), danger: true }); return false; },
-  resetDo: () => { saveEmergencyBackup(); const lang = S.lang, introSeen = S.introSeen; S = defaults(); S.lang = lang; S.introSeen = introSeen; ui.sheet = null; ui.tab = 'home'; window.scrollTo(0, 0); toast(T('Програму почато заново', 'Program restarted')); }
+  resetDo: () => { saveEmergencyBackup(); const lang = S.lang, introSeen = S.introSeen, installDismissed = S.installDismissed; S = defaults(); S.lang = lang; S.introSeen = introSeen; S.installDismissed = installDismissed; ui.sheet = null; ui.tab = 'home'; window.scrollTo(0, 0); toast(T('Програму почато заново', 'Program restarted')); }
 };
 const backupFilename = () => 'bodyloop-' + todayStr() + '.json';
 function markBackedUp(method) { S.lastBackupAt = todayStr(); S.backupSnoozeUntil = null; save(); if (method) track('backup_saved', { method }); }
@@ -1176,9 +1203,10 @@ if (backupSnap) {
     }
   });
 }
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; render(); });
+window.addEventListener('appinstalled', () => { deferredInstall = null; S.installDismissed = true; save(); track('pwa_installed'); render(); });
 window.addEventListener('load', () => {
-  const standalone = !!(navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches));
-  track('pwa_open', { standalone, lang: S.lang, day: Math.max(0, curDay()) });
+  track('pwa_open', { standalone: isStandalone(), lang: S.lang, day: Math.max(0, curDay()) });
 });
 render();
 if (S.session) { wakeLock(); syncTimer(); }

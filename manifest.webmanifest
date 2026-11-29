@@ -3,10 +3,12 @@
   "short_name": "Bodyloop",
   "description": "100 днів кругових тренувань із власною вагою",
   "lang": "uk",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
+  "categories": ["fitness", "health"],
   "background_color": "#0D0E10",
   "theme_color": "#0D0E10",
   "icons": [

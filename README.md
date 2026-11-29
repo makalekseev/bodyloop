@@ -54,6 +54,10 @@ Bodyloop is intentionally built as a **zero-build, zero-dependency static site**
 ├── icon-512.png            # App icon (512×512)
 ├── icon-maskable-512.png   # Maskable icon (512×512)
 ├── apple-touch-icon.png    # iOS Home Screen icon
+├── og-image.png            # Open Graph preview card (1200×630)
+├── CHANGELOG.md            # Release history
+├── AGENTS.md               # Repository conventions for AI agents
+├── LICENSE                 # MIT license
 └── .nojekyll               # Serve static assets as-is on GitHub Pages
 ```
 
