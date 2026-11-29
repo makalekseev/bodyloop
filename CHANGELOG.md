@@ -3,6 +3,11 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.4.1] — 2026-11-29
+
+### Added
+- **Parallel bar knee raises** (*Підйом колін на брусах*) option in the customizable cool-down checklist (`COOLDOWNS`).
+
 ## [1.4.0] — 2026-11-29
 
 ### Added

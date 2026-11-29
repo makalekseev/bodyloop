@@ -20,8 +20,11 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const CHANGELOG = [
+  { v: '1.4.1', d: '2026-11-29', items: [
+    { uk: 'Додано «Підйом колін на брусах» у налаштовувану заминку', en: 'Added Parallel bar knee raises to the customizable cool-down' }
+  ] },
   { v: '1.4.0', d: '2026-11-29', items: [
     { uk: 'Налаштовувана заминка: додано «Човник (супермен)» і «Глибокий присід» (1–20 хв)', en: 'Customizable cool-down: added Superman hold and Deep squat hold (1–20 min)' },
     { uk: 'Інтерактивний чеклист і вбудований таймер зворотного відліку прямо в заминці', en: 'Interactive checklist and built-in countdown timer right inside the cool-down screen' }
@@ -134,6 +137,8 @@ const COOLDOWNS = [
   { id: 'lunge', n: { uk: 'Випади з розтяжкою', en: 'Lunge stretch' }, d: { uk: '2 × 30 с', en: '2 × 30 s' }, sec: 60 },
   { id: 'superman', n: { uk: 'Човник (супермен)', en: 'Superman hold' }, d: { uk: '3 × 30 с', en: '3 × 30 s' }, sec: 90,
     note: { uk: 'Лежачи на животі, підніми руки й ноги', en: 'Lie face down, lift arms and legs' } },
+  { id: 'knees', n: { uk: 'Підйом колін на брусах', en: 'Parallel bar knee raises' }, d: { uk: '3 × 10 разів', en: '3 × 10 reps' }, sec: 90,
+    note: { uk: 'Прес · плавно, без розгойдування', en: 'Core · smooth, no swinging' } },
   { id: 'squat', n: { uk: 'Глибокий присід', en: 'Deep squat hold' }, customMin: true,
     note: { uk: 'П’яти на підлозі, спина розслаблена', en: 'Heels down, relax your back' } },
   { id: 'chest', n: { uk: 'Розтяжка грудей біля стіни', en: 'Wall chest stretch' }, d: { uk: '45 с', en: '45 s' }, sec: 45 },
