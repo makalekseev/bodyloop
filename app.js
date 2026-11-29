@@ -20,8 +20,11 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.2.5';
+const VERSION = '1.2.6';
 const CHANGELOG = [
+  { v: '1.2.6', d: '2026-11-29', items: [
+    { uk: 'Брендове прев’ю (Open Graph + картка 1200×630) для посилань у Telegram, iMessage та месенджерах', en: 'Branded Open Graph link preview card (1200×630) for Telegram, iMessage, and messengers' }
+  ] },
   { v: '1.2.5', d: '2026-11-29', items: [
     { uk: 'Історія змін («Що нового») прямо біля версії в Налаштуваннях', en: 'In-app “What’s new” changelog next to the version in Settings' }
   ] },

@@ -3,6 +3,11 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.2.6] — 2026-11-29
+
+### Added
+- Branded 1200×630 Open Graph preview card (`og-image.png`) and Open Graph / Twitter Card (`summary_large_image`) meta tags in `index.html` for rich link previews in Telegram, iMessage, WhatsApp, and Slack.
+
 ## [1.2.5] — 2026-11-29
 
 ### Added
