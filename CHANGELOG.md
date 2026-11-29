@@ -3,6 +3,11 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.4.2] — 2026-11-29
+
+### Added
+- Per-exercise duration, sets, and reps steppers for every enabled exercise in the customizable cool-down sheet (`COOLDOWNS` + `S.cooldownCfg`), synced with the live cool-down countdown timer and workout time estimate.
+
 ## [1.4.1] — 2026-11-29
 
 ### Added

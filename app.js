@@ -20,8 +20,11 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const CHANGELOG = [
+  { v: '1.4.2', d: '2026-11-29', items: [
+    { uk: 'Налаштування часу, підходів і повторень для кожної вправи в заминці', en: 'Per-exercise duration, sets, and reps settings for every cool-down exercise' }
+  ] },
   { v: '1.4.1', d: '2026-11-29', items: [
     { uk: 'Додано «Підйом колін на брусах» у налаштовувану заминку', en: 'Added Parallel bar knee raises to the customizable cool-down' }
   ] },
@@ -133,18 +136,18 @@ const WARMUPS = [
 ];
 const warmupOf = id => WARMUPS.find(w => w.id === id) || WARMUPS[0];
 const COOLDOWNS = [
-  { id: 'fold', n: { uk: 'Нахили до ніг', en: 'Forward fold' }, d: { uk: '60 с', en: '60 s' }, sec: 60 },
-  { id: 'lunge', n: { uk: 'Випади з розтяжкою', en: 'Lunge stretch' }, d: { uk: '2 × 30 с', en: '2 × 30 s' }, sec: 60 },
-  { id: 'superman', n: { uk: 'Човник (супермен)', en: 'Superman hold' }, d: { uk: '3 × 30 с', en: '3 × 30 s' }, sec: 90,
+  { id: 'fold', n: { uk: 'Нахили до ніг', en: 'Forward fold' }, kind: 'sec', defVal: 60, step: 15, min: 15, max: 300 },
+  { id: 'lunge', n: { uk: 'Випади з розтяжкою', en: 'Lunge stretch' }, kind: 'sec', sets: 2, defVal: 30, step: 15, min: 15, max: 180 },
+  { id: 'superman', n: { uk: 'Човник (супермен)', en: 'Superman hold' }, kind: 'sec', defSets: 3, defVal: 30, step: 15, min: 15, max: 180,
     note: { uk: 'Лежачи на животі, підніми руки й ноги', en: 'Lie face down, lift arms and legs' } },
-  { id: 'knees', n: { uk: 'Підйом колін на брусах', en: 'Parallel bar knee raises' }, d: { uk: '3 × 10 разів', en: '3 × 10 reps' }, sec: 90,
+  { id: 'knees', n: { uk: 'Підйом колін на брусах', en: 'Parallel bar knee raises' }, kind: 'reps', defSets: 3, defVal: 10, step: 1, min: 1, max: 50,
     note: { uk: 'Прес · плавно, без розгойдування', en: 'Core · smooth, no swinging' } },
-  { id: 'squat', n: { uk: 'Глибокий присід', en: 'Deep squat hold' }, customMin: true,
+  { id: 'squat', n: { uk: 'Глибокий присід', en: 'Deep squat hold' }, kind: 'min', defVal: 5, step: 1, min: 1, max: 20,
     note: { uk: 'П’яти на підлозі, спина розслаблена', en: 'Heels down, relax your back' } },
-  { id: 'chest', n: { uk: 'Розтяжка грудей біля стіни', en: 'Wall chest stretch' }, d: { uk: '45 с', en: '45 s' }, sec: 45 },
-  { id: 'catcow', n: { uk: 'Кішка-корова', en: 'Cat-cow' }, d: { uk: '10 разів', en: '10 reps' }, sec: 45 },
-  { id: 'butterfly', n: { uk: 'Метелик', en: 'Butterfly' }, d: { uk: '60 с', en: '60 s' }, sec: 60 },
-  { id: 'twist', n: { uk: 'Скрутка лежачи', en: 'Lying twist' }, d: { uk: '2 × 30 с', en: '2 × 30 s' }, sec: 60 }
+  { id: 'chest', n: { uk: 'Розтяжка грудей біля стіни', en: 'Wall chest stretch' }, kind: 'sec', defVal: 45, step: 15, min: 15, max: 180 },
+  { id: 'catcow', n: { uk: 'Кішка-корова', en: 'Cat-cow' }, kind: 'reps', defVal: 10, step: 2, min: 4, max: 40 },
+  { id: 'butterfly', n: { uk: 'Метелик', en: 'Butterfly' }, kind: 'sec', defVal: 60, step: 15, min: 15, max: 300 },
+  { id: 'twist', n: { uk: 'Скрутка лежачи', en: 'Lying twist' }, kind: 'sec', sets: 2, defVal: 30, step: 15, min: 15, max: 180 }
 ];
 const DEF_COOLDOWN = ['fold', 'lunge', 'chest', 'catcow'];
 const exWord = n => P(n, ['вправа', 'вправи', 'вправ'], ['exercise', 'exercises']);
@@ -180,7 +183,7 @@ const isValidDateStr = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(
 const isNumVal = v => v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
 const clampInt = (v, lo, hi, fb) => isNumVal(v) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : fb;
 function defaults() {
-  return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, warmupType: 'base', warmupMin: 5, cooldownIds: DEF_COOLDOWN.slice(), squatMin: 5, sound: true, mode: 'circuits',
+  return { v: 1, lang: 'uk', startDate: todayStr(), base: 4, target: 5, rest: 60, warmup: true, warmupType: 'base', warmupMin: 5, cooldownIds: DEF_COOLDOWN.slice(), cooldownCfg: {}, squatMin: 5, sound: true, mode: 'circuits',
     slotVariant: [null, null, null, null], repsOverride: {}, roundsOverride: null, events: {}, dayType: {}, log: {}, tests: {},
     lastLevelUpDay: 0, levelSnooze: 0, lastBackupAt: null, backupSnoozeUntil: null, introSeen: false, installDismissed: false, session: null };
 }
@@ -272,6 +275,19 @@ function sanitizeState(raw, opts = {}) {
       if (any) tests[cp] = rec;
     }
   }
+  const cooldownCfg = {};
+  if (isObj(raw.cooldownCfg)) {
+    for (const c of COOLDOWNS) {
+      const cfg = raw.cooldownCfg[c.id];
+      if (!isObj(cfg)) continue;
+      const clean = {};
+      if (isNumVal(cfg.v)) clean.v = clampInt(cfg.v, c.min, c.max, c.defVal);
+      if (c.defSets && isNumVal(cfg.sets)) clean.sets = clampInt(cfg.sets, 1, 8, c.defSets);
+      if (clean.v != null || clean.sets != null) cooldownCfg[c.id] = clean;
+    }
+  }
+  const squatMin = cooldownCfg.squat && cooldownCfg.squat.v != null ? cooldownCfg.squat.v : clampInt(raw.squatMin, 1, 20, d.squatMin);
+  if (!cooldownCfg.squat && squatMin !== 5) cooldownCfg.squat = { v: squatMin };
   return {
     v: 1,
     lang: raw.lang === 'en' ? 'en' : 'uk',
@@ -282,7 +298,8 @@ function sanitizeState(raw, opts = {}) {
     warmupType: typeof raw.warmupType === 'string' && WARMUPS.some(w => w.id === raw.warmupType) ? raw.warmupType : d.warmupType,
     warmupMin: clampInt(raw.warmupMin, 3, 15, d.warmupMin),
     cooldownIds: Array.isArray(raw.cooldownIds) ? [...new Set(raw.cooldownIds.filter(id => COOLDOWNS.some(c => c.id === id)))] : d.cooldownIds,
-    squatMin: clampInt(raw.squatMin, 1, 20, d.squatMin),
+    cooldownCfg,
+    squatMin,
     sound: typeof raw.sound === 'boolean' ? raw.sound : d.sound,
     mode: raw.mode === 'sets' ? 'sets' : 'circuits',
     slotVariant,
@@ -411,9 +428,17 @@ function plan(day) {
   return { day, rounds, slots, mode: S.mode, tech: activeTech(day), rest: S.rest, warmup: S.warmup, warmupObj: warmupOf(S.warmupType), warmupMin: S.warmupMin };
 }
 const cooldownItems = () => COOLDOWNS.filter(c => S.cooldownIds.includes(c.id));
-const cooldownLabel = c => c.customMin ? S.squatMin + ' ' + T('хв', 'min') : L(c.d);
-const cooldownSec = c => c.customMin ? S.squatMin * 60 : (c.sec || 60);
-const cooldownTotalSec = () => cooldownItems().reduce((a, c) => a + cooldownSec(c), 0);
+const cdSets = c => c.defSets ? ((S.cooldownCfg[c.id] && S.cooldownCfg[c.id].sets) || c.defSets) : (c.sets || 1);
+const cdVal = c => (S.cooldownCfg[c.id] && S.cooldownCfg[c.id].v != null) ? S.cooldownCfg[c.id].v : (c.id === 'squat' ? S.squatMin : c.defVal);
+function cooldownLabel(c) {
+  const s = cdSets(c), v = cdVal(c);
+  if (c.kind === 'min') return v + ' ' + T('хв', 'min');
+  if (c.kind === 'sec') return (s > 1 ? s + ' × ' : '') + v + ' ' + T('с', 's');
+  return s > 1 ? `${s} × ${v}` : v + ' ' + P(v, ['раз', 'рази', 'разів'], ['rep', 'reps']);
+}
+const cooldownTimerSec = c => c.kind === 'min' ? cdVal(c) * 60 : c.kind === 'sec' ? cdVal(c) : 0;
+const cooldownEstSec = c => { const s = cdSets(c), v = cdVal(c); return c.kind === 'min' ? v * 60 : c.kind === 'sec' ? s * v : s * v * 3; };
+const cooldownTotalSec = () => cooldownItems().reduce((a, c) => a + cooldownEstSec(c), 0);
 const cooldownTotalMin = () => { const s = cooldownTotalSec(); return s ? Math.max(1, Math.round(s / 60)) : 0; };
 function estMinutes(p) {
   const steps = p.rounds * 4;
@@ -734,7 +759,8 @@ function vWorkout() {
     const rows = cds.map(c => {
       const done = !!cdDone[c.id];
       const running = ct && ct.id === c.id;
-      return `<div class="row" style="min-height:58px;padding:6px 8px 6px 14px;border-radius:18px;gap:8px;${done ? 'background:var(--acbg)' : running ? 'background:var(--s2);box-shadow:inset 0 0 0 1.5px var(--ac)' : 'background:var(--s1)'}"><button data-a="cdTick" data-id="${c.id}" class="row grow" style="background:none;border:none;text-align:left;padding:4px 0;min-height:44px;gap:12px"><span style="width:24px;height:24px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;${done ? 'background:var(--ac);color:var(--ink)' : 'border:2px solid var(--line)'}">${done ? ic('check', 14, 3) : ''}</span><span class="grow col" style="gap:2px"><span style="font-size:15px;font-weight:500">${L(c.n)}</span><span class="mu xs">${cooldownLabel(c)}${c.note ? ' · ' + L(c.note) : ''}</span></span></button><button data-a="cdTimerStart" data-id="${c.id}" aria-label="${T('Таймер', 'Timer')}: ${L(c.n)}" class="ibtn" style="${running ? 'background:var(--ac);color:var(--ink)' : 'background:var(--s2);color:var(--tx)'}">${running && ct.end ? ic('pause', 16) : ic('play', 16)}</button></div>`;
+      const tBtn = cooldownTimerSec(c) ? `<button data-a="cdTimerStart" data-id="${c.id}" aria-label="${T('Таймер', 'Timer')}: ${L(c.n)}" class="ibtn" style="${running ? 'background:var(--ac);color:var(--ink)' : 'background:var(--s2);color:var(--tx)'}">${running && ct.end ? ic('pause', 16) : ic('play', 16)}</button>` : '';
+      return `<div class="row" style="min-height:58px;padding:6px 8px 6px 14px;border-radius:18px;gap:8px;${done ? 'background:var(--acbg)' : running ? 'background:var(--s2);box-shadow:inset 0 0 0 1.5px var(--ac)' : 'background:var(--s1)'}"><button data-a="cdTick" data-id="${c.id}" class="row grow" style="background:none;border:none;text-align:left;padding:4px 0;min-height:44px;gap:12px"><span style="width:24px;height:24px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;${done ? 'background:var(--ac);color:var(--ink)' : 'border:2px solid var(--line)'}">${done ? ic('check', 14, 3) : ''}</span><span class="grow col" style="gap:2px"><span style="font-size:15px;font-weight:500">${L(c.n)}</span><span class="mu xs">${cooldownLabel(c)}${c.note ? ' · ' + L(c.note) : ''}</span></span></button>${tBtn}</div>`;
     }).join('');
     h += `<div class="col g10" style="flex:1"><span class="disp" style="font-size:26px">${T('Заминка', 'Cool-down')}</span><span class="mu">${T('Позначай вправи по ходу або запускай таймер прямо тут.', 'Tick exercises off as you go, or run the timer right here.')}</span>${timerCard}<div class="col g8">${rows}</div></div><button class="btn pri big" data-a="toFinish">${T('Завершити тренування', 'Finish workout')}</button>`;
   } else {
@@ -795,12 +821,21 @@ function vWarmupSheet() {
   ${S.warmup ? `<button class="btn ghost" data-a="wOff">${T('Без розминки', 'Skip warm-up')}</button>` : ''}`;
 }
 function vCooldownSheet() {
-  const isDef = S.cooldownIds.length === DEF_COOLDOWN.length && DEF_COOLDOWN.every(id => S.cooldownIds.includes(id)) && S.squatMin === 5;
+  const isDef = S.cooldownIds.length === DEF_COOLDOWN.length && DEF_COOLDOWN.every(id => S.cooldownIds.includes(id)) && Object.keys(S.cooldownCfg).length === 0 && S.squatMin === 5;
+  const valRow = c => {
+    const v = cdVal(c);
+    const valTxt = c.kind === 'min' ? v + ' ' + T('хв', 'min') : c.kind === 'sec' ? v + ' ' + T('с', 's') : String(v);
+    const lbl = c.kind === 'reps' ? (c.defSets ? T('Повторень у підході', 'Reps per set') : T('Повторень', 'Reps'))
+      : c.kind === 'sec' ? (c.defSets ? T('Підхід', 'Per set') : c.sets ? T('На сторону', 'Per side') : T('Тривалість', 'Duration'))
+      : T('Тривалість', 'Duration');
+    const setsRow = c.defSets ? `<div class="row between"><span class="mu" style="font-size:14px">${T('Підходів', 'Sets')}</span>${stepper(cdSets(c), 'cdSets', `data-id="${c.id}"`)}</div>` : '';
+    return `<div class="col g8" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">${setsRow}<div class="row between"><span class="mu" style="font-size:14px">${lbl}</span>${stepper(valTxt, 'cdVal', `data-id="${c.id}"`)}</div></div>`;
+  };
   return `<div class="grab"></div><div class="col g4"><span class="label">${T('Після кіл', 'After rounds')}</span><span class="disp" style="font-size:22px">${T('Заминка', 'Cool-down')}</span></div>
   <div class="col g8">${COOLDOWNS.map(c => { const on = S.cooldownIds.includes(c.id); return `<div style="padding:12px 14px;border-radius:18px;${on ? 'background:var(--s2);box-shadow:inset 0 0 0 2px var(--ac)' : 'background:#1C1E22'}">
     <button data-a="cdToggle" data-id="${c.id}" style="display:flex;align-items:center;gap:12px;width:100%;padding:0;background:none;border:none;text-align:left;min-height:44px"><span style="width:24px;height:24px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;${on ? 'background:var(--ac);color:var(--ink)' : 'border:2px solid #3A3F46'}">${on ? ic('check', 14, 3) : ''}</span>
     <span class="grow col" style="gap:2px"><span style="font-size:15px;font-weight:600">${L(c.n)}</span>${c.note ? `<span class="mu xs">${L(c.note)}</span>` : ''}</span><span class="mu sm" style="white-space:nowrap">${cooldownLabel(c)}</span></button>
-    ${on && c.customMin ? `<div class="row between" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><span class="mu" style="font-size:14px">${T('Тривалість', 'Duration')}</span>${stepper(S.squatMin + ' ' + T('хв', 'min'), 'cdSquatMin')}</div>` : ''}</div>`; }).join('')}</div>
+    ${on ? valRow(c) : ''}</div>`; }).join('')}</div>
   <button class="btn pri" data-a="closeSheet">${T('Готово', 'Done')}</button>
   ${isDef ? '' : `<button class="btn ghost" data-a="cdReset">${T('За програмою', 'Reset to default')}</button>`}`;
 }
@@ -1029,8 +1064,18 @@ const A = {
     if (i >= 0) S.cooldownIds.splice(i, 1);
     else S.cooldownIds.push(d.id);
   },
-  cdSquatMin: d => { S.squatMin = Math.min(20, Math.max(1, S.squatMin + +d.d)); },
-  cdReset: () => { S.cooldownIds = DEF_COOLDOWN.slice(); S.squatMin = 5; },
+  cdSets: d => {
+    const c = COOLDOWNS.find(x => x.id === d.id); if (!c || !c.defSets) return;
+    const cur = S.cooldownCfg[c.id] = Object.assign({}, S.cooldownCfg[c.id]);
+    cur.sets = Math.min(8, Math.max(1, cdSets(c) + +d.d));
+  },
+  cdVal: d => {
+    const c = COOLDOWNS.find(x => x.id === d.id); if (!c) return;
+    const cur = S.cooldownCfg[c.id] = Object.assign({}, S.cooldownCfg[c.id]);
+    cur.v = Math.min(c.max, Math.max(c.min, cdVal(c) + c.step * +d.d));
+    if (c.id === 'squat') S.squatMin = cur.v;
+  },
+  cdReset: () => { S.cooldownIds = DEF_COOLDOWN.slice(); S.cooldownCfg = {}; S.squatMin = 5; },
   cdTick: d => {
     const ss = S.session; if (!ss) return;
     ss.cdDone = ss.cdDone || {};
@@ -1040,13 +1085,13 @@ const A = {
   cdTimerStart: d => {
     const ss = S.session; if (!ss) return;
     const c = COOLDOWNS.find(x => x.id === d.id); if (!c) return;
+    const sec = cooldownTimerSec(c); if (!sec) return;
     unlockAudio();
     if (ss.cdTimer && ss.cdTimer.id === c.id) {
       if (ss.cdTimer.end) { ss.cdTimer.pausedLeft = Math.max(0, (ss.cdTimer.end - Date.now()) / 1000); ss.cdTimer.end = 0; }
-      else { ss.cdTimer.end = Date.now() + (ss.cdTimer.pausedLeft || cooldownSec(c)) * 1000; ss.cdTimer.pausedLeft = 0; }
+      else { ss.cdTimer.end = Date.now() + (ss.cdTimer.pausedLeft || sec) * 1000; ss.cdTimer.pausedLeft = 0; }
       return;
     }
-    const sec = cooldownSec(c);
     ss.cdTimer = { id: c.id, total: sec, end: Date.now() + sec * 1000, pausedLeft: 0 };
   },
   cdTimerToggle: () => {
