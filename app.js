@@ -20,8 +20,11 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.4.3';
+const VERSION = '1.4.4';
 const CHANGELOG = [
+  { v: '1.4.4', d: '2026-12-11', items: [
+    { uk: 'Закриття всіх шторок свайпом униз (за полоску зверху або з верхньої позиції прокрутки)', en: 'Swipe down to dismiss all bottom sheets (from the top grabber or when scrolled to the top)' }
+  ] },
   { v: '1.4.3', d: '2026-12-11', items: [
     { uk: 'Виправлено висоту кнопки «Готово» у високих шторках (зокрема в заминці)', en: 'Fixed the “Done” button height in scrollable bottom sheets (including cool-down)' }
   ] },
@@ -1276,6 +1279,51 @@ document.addEventListener('keydown', e => {
   else if (ui.overlay === 'workout') { A.wkClose(); }
   else if (ui.overlay) { ui.overlay = null; render(); }
 });
+let sheetDrag = null;
+document.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) { sheetDrag = null; return; }
+  const sheet = e.target.closest('.sheet');
+  if (!sheet || e.target.closest('textarea, input, select')) return;
+  const t = e.touches[0], top = sheet.getBoundingClientRect().top;
+  sheetDrag = { sheet, bg: sheet.closest('.shw'), sx: t.clientX, sy: t.clientY, st: Date.now(), onGrab: !!e.target.closest('.grab') || (t.clientY - top <= 36), dragging: false, locked: false, dy: 0 };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  const d = sheetDrag; if (!d || d.locked) return;
+  if (e.touches.length !== 1) { if (d.dragging) endSheetDrag({ type: 'touchcancel' }); else d.locked = true; return; }
+  const t = e.touches[0], dx = t.clientX - d.sx, rawDy = t.clientY - d.sy;
+  if (!d.dragging) {
+    if (Math.abs(rawDy) < 6 && Math.abs(dx) < 6) return;
+    if (Math.abs(dx) > Math.abs(rawDy) || rawDy < 0 || (!d.onGrab && d.sheet.scrollTop > 0)) { d.locked = true; return; }
+    d.dragging = true;
+    d.sheet.style.animation = 'none';
+    d.sheet.style.transition = 'none';
+    if (d.bg) d.bg.style.transition = 'none';
+  }
+  e.preventDefault();
+  d.dy = Math.max(0, rawDy);
+  d.sheet.style.transform = `translateY(${d.dy}px)`;
+  if (d.bg) d.bg.style.background = `rgba(0,0,0,${(0.6 * Math.max(0, 1 - d.dy / 360)).toFixed(3)})`;
+}, { passive: false });
+function endSheetDrag(e) {
+  const d = sheetDrag; if (!d) return;
+  sheetDrag = null;
+  if (!d.dragging) return;
+  const vel = d.dy / Math.max(1, Date.now() - d.st);
+  if (e.type !== 'touchcancel' && (d.dy > 90 || (d.dy > 32 && vel > 0.45))) {
+    const ref = ui.sheet;
+    d.sheet.style.transition = 'transform .18s ease-out';
+    d.sheet.style.transform = 'translateY(100%)';
+    if (d.bg) { d.bg.style.transition = 'background .18s ease-out'; d.bg.style.background = 'rgba(0,0,0,0)'; }
+    setTimeout(() => { if (ui.sheet === ref) { ui.sheet = null; render(); } }, 180);
+  } else {
+    d.sheet.style.transition = 'transform .2s ease-out';
+    d.sheet.style.transform = '';
+    if (d.bg) { d.bg.style.transition = 'background .2s ease-out'; d.bg.style.background = ''; }
+    setTimeout(() => { d.sheet.style.transition = ''; if (d.bg) d.bg.style.transition = ''; }, 200);
+  }
+}
+document.addEventListener('touchend', endSheetDrag, { passive: true });
+document.addEventListener('touchcancel', endSheetDrag, { passive: true });
 
 // ---------- Timer, sound, screen ----------
 let actx = null;

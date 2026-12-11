@@ -83,7 +83,7 @@ input{font-family:inherit}
 .tab.on{color:var(--ac);font-weight:600}
 .ov{position:fixed;inset:0;z-index:10;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
 .shw{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
-.sheet{background:var(--s1);border-radius:28px 28px 0 0;width:100%;max-width:520px;padding:10px 20px calc(env(safe-area-inset-bottom) + 24px);max-height:90dvh;overflow-y:auto;display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--line);animation:up .2s ease-out}
+.sheet{background:var(--s1);border-radius:28px 28px 0 0;width:100%;max-width:520px;padding:10px 20px calc(env(safe-area-inset-bottom) + 24px);max-height:90dvh;overflow-y:auto;overscroll-behavior-y:contain;display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--line);animation:up .2s ease-out}
 .grab{align-self:center;width:40px;height:5px;border-radius:3px;background:#3A3F46;flex-shrink:0}
 @keyframes up{from{transform:translateY(30px);opacity:.5}to{transform:none;opacity:1}}
 @keyframes fade{from{opacity:0}to{opacity:1}}

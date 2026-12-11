@@ -3,6 +3,11 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.4.4] — 2026-12-11
+
+### Added
+- Swipe-down-to-dismiss gesture for all bottom sheets (`.sheet`): drag down from the top grabber area or from `scrollTop === 0` with live finger tracking, velocity/distance threshold, and smooth spring-back when cancelled.
+
 ## [1.4.3] — 2026-12-11
 
 ### Fixed
