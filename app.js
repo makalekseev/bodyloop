@@ -20,8 +20,11 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.4.2';
+const VERSION = '1.4.3';
 const CHANGELOG = [
+  { v: '1.4.3', d: '2026-12-11', items: [
+    { uk: 'Виправлено висоту кнопки «Готово» у високих шторках (зокрема в заминці)', en: 'Fixed the “Done” button height in scrollable bottom sheets (including cool-down)' }
+  ] },
   { v: '1.4.2', d: '2026-11-29', items: [
     { uk: 'Налаштування часу, підходів і повторень для кожної вправи в заминці', en: 'Per-exercise duration, sets, and reps settings for every cool-down exercise' }
   ] },

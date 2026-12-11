@@ -3,6 +3,11 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.4.3] — 2026-12-11
+
+### Fixed
+- Prevented `.btn` elements from shrinking vertically inside scrollable `.sheet` flex containers (`flex-shrink: 0`), keeping the **Done** (*Готово*) button full height (56 px) in the cool-down sheet and other tall sheets.
+
 ## [1.4.2] — 2026-11-29
 
 ### Added
