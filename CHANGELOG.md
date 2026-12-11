@@ -3,6 +3,13 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.5.0] — 2026-12-11
+
+### Added
+- Optional **Progress photos** (*Фото прогресу*) block on the workout finish screen and in the Diary day sheet: up to 3 photos per day captured directly with the rear camera (`capture="environment"`), compressed client-side via `<canvas>` (max 1280 px JPEG), and stored strictly on-device in `IndexedDB` (`photos` store).
+- Fullscreen photo viewer with prev/next navigation, native share (`navigator.share()`), and delete.
+- **Progress photos** gallery and side-by-side **Before & after** (*До і після*) comparison overlay in the Progress tab.
+
 ## [1.4.4] — 2026-12-11
 
 ### Added

@@ -20,8 +20,12 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.4.4';
+const VERSION = '1.5.0';
 const CHANGELOG = [
+  { v: '1.5.0', d: '2026-12-11', items: [
+    { uk: 'Фото прогресу після тренування й у щоденнику (до 3 фото на день, одразу з камери, зберігаються лише на пристрої)', en: 'Progress photos after workouts and in the log (up to 3 per day, straight from the camera, stored on-device only)' },
+    { uk: 'Галерея й порівняння «До і після» у вкладці «Прогрес»', en: 'Photo gallery and Before & after comparison in the Progress tab' }
+  ] },
   { v: '1.4.4', d: '2026-12-11', items: [
     { uk: 'Закриття всіх шторок свайпом униз (за полоску зверху або з верхньої позиції прокрутки)', en: 'Swipe down to dismiss all bottom sheets (from the top grabber or when scrolled to the top)' }
   ] },
@@ -77,6 +81,8 @@ const KEY = 'bodyloop.v1';
 const BACKUP_KEY = 'bodyloop.v1.backup';
 const IDB_NAME = 'bodyloop';
 const IDB_STORE = 'kv';
+const IDB_PHOTOS = 'photos';
+const MAX_DAY_PHOTOS = 3;
 const MAX_WK_DUR = 3 * 3600;
 function track(name, data) {
   try { if (window.umami && typeof window.umami.track === 'function') window.umami.track(name, data); } catch (e) {}
@@ -330,10 +336,11 @@ function idbOpen() {
   if (typeof indexedDB === 'undefined' || !indexedDB) return Promise.resolve(null);
   idbPromise = new Promise(res => {
     try {
-      const req = indexedDB.open(IDB_NAME, 1);
+      const req = indexedDB.open(IDB_NAME, 2);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+        if (!db.objectStoreNames.contains(IDB_PHOTOS)) db.createObjectStore(IDB_PHOTOS, { keyPath: 'id' });
       };
       req.onsuccess = () => res(req.result);
       req.onerror = () => res(null);
@@ -361,6 +368,115 @@ function idbPut(k, v) {
       tx.onabort = () => res(false);
     } catch (e) { res(false); }
   }) : false);
+}
+let photos = [];
+const dayPhotos = d => photos.filter(p => p.day === d);
+const sortPhotos = () => photos.sort((a, b) => a.day - b.day || a.createdAt - b.createdAt);
+function loadPhotos() {
+  return idbOpen().then(db => db ? new Promise(res => {
+    try {
+      const tx = db.transaction(IDB_PHOTOS, 'readonly');
+      const req = tx.objectStore(IDB_PHOTOS).getAll();
+      req.onsuccess = () => {
+        const list = Array.isArray(req.result) ? req.result : [];
+        photos.forEach(p => { try { URL.revokeObjectURL(p.url); } catch (e) {} });
+        photos = list.filter(p => p && p.id && p.blob instanceof Blob).map(p => Object.assign({}, p, { url: URL.createObjectURL(p.blob) }));
+        sortPhotos();
+        res(photos);
+      };
+      req.onerror = () => res([]);
+    } catch (e) { res([]); }
+  }) : []);
+}
+function photoPut(rec) {
+  return idbOpen().then(db => db ? new Promise(res => {
+    try {
+      const tx = db.transaction(IDB_PHOTOS, 'readwrite');
+      tx.objectStore(IDB_PHOTOS).put(rec);
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => res(false);
+      tx.onabort = () => res(false);
+    } catch (e) { res(false); }
+  }) : false);
+}
+function photoDelete(id) {
+  const idx = photos.findIndex(p => p.id === id);
+  if (idx >= 0) { try { URL.revokeObjectURL(photos[idx].url); } catch (e) {} photos.splice(idx, 1); }
+  return idbOpen().then(db => db ? new Promise(res => {
+    try {
+      const tx = db.transaction(IDB_PHOTOS, 'readwrite');
+      tx.objectStore(IDB_PHOTOS).delete(id);
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => res(false);
+    } catch (e) { res(false); }
+  }) : false);
+}
+function clearAllPhotos() {
+  photos.forEach(p => { try { URL.revokeObjectURL(p.url); } catch (e) {} });
+  photos = [];
+  return idbOpen().then(db => db ? new Promise(res => {
+    try {
+      const tx = db.transaction(IDB_PHOTOS, 'readwrite');
+      tx.objectStore(IDB_PHOTOS).clear();
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => res(false);
+    } catch (e) { res(false); }
+  }) : false);
+}
+function compressPhoto(file) {
+  return new Promise((res, rej) => {
+    const tmp = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const max = 1280;
+        let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        if (!w || !h) { URL.revokeObjectURL(tmp); rej(new Error('empty')); return; }
+        if (w > max || h > max) { const r = Math.min(max / w, max / h); w = Math.round(w * r); h = Math.round(h * r); }
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(tmp);
+        c.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/jpeg', 0.82);
+      } catch (e) { URL.revokeObjectURL(tmp); rej(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(tmp); rej(new Error('img')); };
+    img.src = tmp;
+  });
+}
+function addDayPhoto(day, file) {
+  if (!file) return;
+  if (dayPhotos(day).length >= MAX_DAY_PHOTOS) { toast(T('Максимум 3 фото на день', 'Up to 3 photos per day')); return; }
+  compressPhoto(file).catch(() => file.size <= 5 * 1024 * 1024 ? file : null).then(blob => {
+    if (!blob) { toast(T('Не вдалося зберегти фото', 'Could not save photo')); return; }
+    const rec = { id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), day, date: dstr(dateOf(day)), createdAt: Date.now(), blob };
+    photoPut(rec).then(ok => {
+      if (!ok) { toast(T('Не вдалося зберегти фото', 'Could not save photo')); return; }
+      photos.push(Object.assign({}, rec, { url: URL.createObjectURL(blob) }));
+      sortPhotos();
+      toast(T('Фото збережено', 'Photo saved'));
+      render();
+    });
+  });
+}
+function sharePhoto(p) {
+  if (!p || !p.blob) return;
+  const fname = `bodyloop-day-${p.day}.jpg`;
+  const dl = () => {
+    try {
+      const a = document.createElement('a'); a.href = p.url; a.download = fname;
+      document.body.appendChild(a); a.click(); a.remove();
+      toast(T('Фото збережено', 'Photo saved'));
+    } catch (e) { toast(T('Не вдалося зберегти фото', 'Could not save photo')); }
+  };
+  if (!canWebShare()) { dl(); return; }
+  try {
+    const f = typeof File === 'function' ? new File([p.blob], fname, { type: 'image/jpeg' }) : null;
+    if (!f || (navigator.canShare && !navigator.canShare({ files: [f] }))) { dl(); return; }
+    Promise.resolve(navigator.share({ title: `Bodyloop · ${T('День', 'Day')} ${p.day}`, files: [f] })).catch(err => {
+      if (err && err.name === 'AbortError') return;
+      dl();
+    });
+  } catch (e) { if (!e || e.name !== 'AbortError') dl(); }
 }
 function sanitizeBackup(raw) {
   if (!isObj(raw) || !isObj(raw.state) || !isValidDateStr(raw.savedAt)) return null;
@@ -400,7 +516,7 @@ function save(force) {
   try { localStorage.setItem(KEY, json); storageOk = true; } catch (e) { storageOk = false; }
   idbPut('state', S);
 }
-const ui = { tab: 'home', overlay: null, sheet: null, postpone: null, rating: null, stretchDone: {}, testCp: null, testVals: null, impText: '' };
+const ui = { tab: 'home', overlay: null, sheet: null, postpone: null, rating: null, stretchDone: {}, testCp: null, testVals: null, impText: '', photoView: null, cmpL: 0, cmpR: 0 };
 
 // ---------- Plan logic ----------
 const roundsFor = day => day < 22 ? 4 : day < 43 ? 5 : 6;
@@ -488,7 +604,9 @@ const I = {
   back: '<path d="M15 6l-6 6 6 6"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', chev: '<path d="M9 6l6 6-6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
   check: '<path d="M5 12l5 5 9-10"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
   swap: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>', pause: '<path d="M9 6v12M15 6v12"/>', up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
-  share: '<path d="M12 3v12M8 7l4-4 4 4M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>'
+  share: '<path d="M12 3v12M8 7l4-4 4 4M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+  trash: '<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'
 };
 const ic = (n, s = 20, w = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 const logo = (s, c1 = '#C6F432', c2 = '#3E4A16', w = 32) => `<svg width="${s}" height="${s}" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="70" fill="none" stroke="${c1}" stroke-width="${w}" stroke-dasharray="96 13.96 96 13.96 96 123.96" transform="rotate(-84.3 100 100)"/><circle cx="100" cy="100" r="70" fill="none" stroke="${c2}" stroke-width="${w}" stroke-dasharray="0 329.88 96 13.92" transform="rotate(-84.3 100 100)"/></svg>`;
@@ -697,6 +815,42 @@ function stepDone() {
   save(); render();
 }
 function wkElapsed(ss) { return Math.min(MAX_WK_DUR, Math.max(0, (Date.now() - ss.startedAt) / 1000)); }
+function vPhotoStrip(day) {
+  const list = dayPhotos(day);
+  const inp = `<input type="file" accept="image/*" capture="environment" data-f="photoAdd" data-day="${day}" hidden>`;
+  const hdr = `<div class="row between"><span class="label">${T('Фото прогресу', 'Progress photos')}</span><span class="mu xs">${list.length}/${MAX_DAY_PHOTOS}</span></div>`;
+  if (!list.length) {
+    return `<div class="col g8">${hdr}<label class="pcam" role="button" tabindex="0">${inp}${ic('camera', 18)}<span>${T('Зробити фото', 'Take a photo')}</span></label></div>`;
+  }
+  const thumbs = list.map((p, idx) => `<button class="pthumb" data-a="openPhoto" data-id="${p.id}" aria-label="${T('Фото', 'Photo')} ${idx + 1}"><img src="${p.url}" alt="${T('День', 'Day')} ${day}"></button>`).join('');
+  const add = list.length < MAX_DAY_PHOTOS ? `<label class="padd" role="button" tabindex="0" aria-label="${T('Додати фото', 'Add photo')}">${inp}${ic('camera', 22)}<span>${T('Ще', 'Add')}</span></label>` : '';
+  return `<div class="col g8">${hdr}<div class="pgrid">${thumbs}${add}</div></div>`;
+}
+function vPhotoView() {
+  if (!ui.photoView) return '';
+  const idx = photos.findIndex(p => p.id === ui.photoView);
+  if (idx < 0) return '';
+  const p = photos[idx];
+  const dStr = p.date ? fmtDate(parseD(p.date)) : fmtDate(dateOf(p.day));
+  const nav = photos.length > 1 ? `<div class="row between"><button class="ibtn" data-a="photoNav" data-d="-1" aria-label="${T('Попереднє фото', 'Previous photo')}">${ic('back')}</button><span class="mu sm tnum">${idx + 1} / ${photos.length}</span><button class="ibtn" data-a="photoNav" data-d="1" aria-label="${T('Наступне фото', 'Next photo')}">${ic('chev')}</button></div>` : '';
+  return `<div class="pview" role="dialog" aria-modal="true"><div class="row between"><button class="ibtn" data-a="closePhoto" aria-label="${T('Закрити', 'Close')}">${ic('x')}</button><div class="col" style="align-items:center;gap:2px"><span style="font-weight:600;font-size:15px">${T('День', 'Day')} ${p.day}</span><span class="mu xs">${dStr}</span></div><div class="row" style="gap:8px"><button class="ibtn" data-a="photoShare" data-id="${p.id}" aria-label="${T('Поділитися', 'Share')}">${ic('share', 18)}</button><button class="ibtn" data-a="photoDel" data-id="${p.id}" aria-label="${T('Видалити фото', 'Delete photo')}" style="color:var(--cor)">${ic('trash', 18)}</button></div></div>
+  <div class="pstage"><img src="${p.url}" alt="${T('День', 'Day')} ${p.day}"></div>${nav}</div>`;
+}
+function vCompare() {
+  if (photos.length < 2) return '';
+  const li = Math.min(photos.length - 1, Math.max(0, ui.cmpL));
+  const ri = Math.min(photos.length - 1, Math.max(0, ui.cmpR));
+  const col = (p, side) => {
+    const dStr = p.date ? fmtDate(parseD(p.date)) : fmtDate(dateOf(p.day));
+    return `<div class="col g8"><button class="pthumb" data-a="openPhoto" data-id="${p.id}" aria-label="${T('День', 'Day')} ${p.day}"><img src="${p.url}" alt="${T('День', 'Day')} ${p.day}"></button>
+    <div class="col" style="align-items:center;gap:2px"><span style="font-weight:600;font-size:15px">${T('День', 'Day')} ${p.day}</span><span class="mu xs">${dStr}</span></div>
+    <div class="row between" style="background:var(--s1);padding:4px;border-radius:14px"><button class="ibtn" style="background:var(--s2)" data-a="cmpStep" data-side="${side}" data-d="-1" aria-label="${T('Попереднє фото', 'Previous photo')}">${ic('back', 18)}</button><button class="ibtn" style="background:var(--s2)" data-a="cmpStep" data-side="${side}" data-d="1" aria-label="${T('Наступне фото', 'Next photo')}">${ic('chev', 18)}</button></div></div>`;
+  };
+  return `<div class="ov" data-scroll="cmp"><div class="screen"><div class="row between"><button class="ibtn" data-a="closeOv" aria-label="${T('Назад', 'Back')}">${ic('back')}</button><span class="mu" style="font-size:14px;font-weight:500">${T('До і після', 'Before & after')}</span><span style="width:44px"></span></div>
+  <h1 class="h1" style="font-size:26px">${T('Порівняння фото', 'Compare photos')}</h1>
+  <div class="grid2" style="gap:10px">${col(photos[li], 'L')}${col(photos[ri], 'R')}</div>
+  <span class="mu sm">${T('Гортай стрілками під фото, щоб обрати будь-які два дні.', 'Use the arrows below each photo to pick any two days.')}</span></div></div>`;
+}
 function vWorkout() {
   const ss = S.session; if (!ss) return '';
   const elapsed = wkElapsed(ss);
@@ -773,7 +927,8 @@ function vWorkout() {
     const total = Object.values(ss.done).reduce((a, b) => a + b, 0);
     h += `<div class="col" style="flex:1;justify-content:center;gap:22px"><span style="width:72px;height:72px;border-radius:50%;background:var(--ac);color:var(--ink);display:flex;align-items:center;justify-content:center">${ic('check', 34, 2.5)}</span><h1 class="h1" style="font-size:28px">${T('День ' + ss.day + ' виконано', 'Day ' + ss.day + ' done')}</h1>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${[[ss.rounds, ss.mode === 'sets' ? setsWord(ss.rounds) : roundsWord(ss.rounds)], [total, T('повторень', 'reps')], [fmtT(elapsed), T('час', 'time')]].map(x => `<div class="tile" style="padding:14px;gap:4px"><b style="font-size:20px">${x[0]}</b><span class="mu xs">${x[1]}</span></div>`).join('')}</div>
-    <div class="col g10"><span class="label">${T('Як пройшло?', 'How did it feel?')}</span><div class="seg">${RATE().map(r => `<button class="${ui.rating === r[0] ? 'on' : ''}" data-a="rate" data-r="${r[0]}">${r[1]}</button>`).join('')}</div><span class="mu sm">${T('Три «легко» поспіль — і Bodyloop запропонує додати повторення.', 'Three “easy” in a row and Bodyloop will suggest more reps.')}</span></div></div>
+    <div class="col g10"><span class="label">${T('Як пройшло?', 'How did it feel?')}</span><div class="seg">${RATE().map(r => `<button class="${ui.rating === r[0] ? 'on' : ''}" data-a="rate" data-r="${r[0]}">${r[1]}</button>`).join('')}</div><span class="mu sm">${T('Три «легко» поспіль — і Bodyloop запропонує додати повторення.', 'Three “easy” in a row and Bodyloop will suggest more reps.')}</span></div>
+    ${vPhotoStrip(ss.day)}</div>
     <button class="btn pri big" data-a="finishWorkout" ${ui.rating ? '' : 'disabled style="opacity:.5"'}>${T('Зберегти в щоденник', 'Save to log')}</button>`;
   }
   return h + '</div></div>';
@@ -916,6 +1071,7 @@ function vDaySheet() {
   return `<div class="grab"></div><div class="col g4"><span class="label">${fmtDate(dateOf(n))}</span><span class="disp" style="font-size:22px">${T('День', 'Day')} ${n}</span></div>
   ${Lg && Lg.type === 'train' ? `<div class="planbox">${Lg.rounds} ${Lg.mode === 'sets' ? setsWord(Lg.rounds) : roundsWord(Lg.rounds)} · ${Lg.total} ${T('повторень', 'reps')}${Lg.rating ? ' · ' + rateWord(Lg.rating) : ''}</div>` : ''}
   <div class="grid2" style="gap:8px">${['train', 'stretch', 'rest', 'sick'].map(t => `<button data-a="dsType" data-t="${t}" class="row" style="height:56px;padding:0 14px;border-radius:16px;border:none;${Lg && Lg.type === t ? 'background:var(--tx);color:var(--ink);font-weight:600' : 'background:var(--s2)'}"><span class="dot" style="background:${TYPES[t].c}"></span>${L(TYPES[t].l)}</button>`).join('')}</div>
+  ${vPhotoStrip(n)}
   ${Lg ? `<button class="btn ghost" data-a="clearDay" data-day="${n}">${T('Очистити день', 'Clear day')}</button>` : ''}<button class="btn sec" data-a="closeSheet">${T('Закрити', 'Close')}</button>`;
 }
 
@@ -927,9 +1083,12 @@ function vProgress() {
   const bars = vals.map(([n, v]) => { const d = n >= 1 ? dateOf(n) : null; return `<div class="col" style="align-items:center;justify-content:flex-end;gap:6px;height:100%"><span class="xs mu tnum">${v || ''}</span><div style="width:100%;height:${Math.max(4, Math.round(v / mx * 80))}px;border-radius:8px;background:${v ? 'var(--ac)' : 'var(--line)'}"></div><span class="xs mu">${d ? d.toLocaleDateString(LOC(), { weekday: 'short' }) : ''}</span></div>`; }).join('');
   const tiles = [[s.trains, P(s.trains, ['тренування', 'тренування', 'тренувань'], ['workout', 'workouts'])], [s.streak, P(s.streak, ['день поспіль', 'дні поспіль', 'днів поспіль'], ['day streak', 'day streak'])], [s.total.toLocaleString(LOC()), T('повторень усього', 'total reps')], [s.mins, T('хвилин тренувань', 'minutes trained')]];
   const grid = 'display:grid;grid-template-columns:104px repeat(3,minmax(0,1fr));gap:6px';
+  const photoCard = photos.length ? `<div class="card col g14"><div class="row between"><div class="col g4"><h2 class="h2">${T('Фото прогресу', 'Progress photos')}</h2><span class="mu xs">${photos.length} ${P(photos.length, ['фото', 'фото', 'фото'], ['photo', 'photos'])} · ${T('лише на пристрої', 'on this device only')}</span></div>${photos.length >= 2 ? `<button class="chipbtn" style="min-height:44px;color:var(--ac)" data-a="openCompare">${T('Порівняти', 'Compare')}</button>` : ''}</div>
+  <div class="pgrid">${photos.slice().reverse().slice(0, 9).map(p => `<button class="pthumb" data-a="openPhoto" data-id="${p.id}" aria-label="${T('День', 'Day')} ${p.day}"><img src="${p.url}" alt="${T('День', 'Day')} ${p.day}"><span class="pbadge">${T('Д', 'D')}${p.day}</span></button>`).join('')}</div></div>` : '';
   return `<div class="screen"><h1 class="h1">${T('Прогрес', 'Progress')}</h1>
   <div class="grid2">${tiles.map(x => `<div class="tile"><b>${x[0]}</b><span class="mu sm">${x[1]}</span></div>`).join('')}</div>
   <div class="card col g14"><span style="font-weight:600">${T('Повторення за тиждень', 'Reps this week')}</span><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;height:130px">${bars}</div></div>
+  ${photoCard}
   <div class="col g4"><h2 class="h2">${T('Контрольні заміри', 'Check-ins')}</h2><span class="mu" style="font-size:14px">${today < 49 ? T('Наступний — на 49-й день', 'Next one on day 49') : today < 100 ? T('Наступний — на 100-й день', 'Next one on day 100') : T('Усі заміри програми позаду', 'All check-ins done')}</span></div>
   <div class="list"><div style="${grid};padding:14px 14px 10px;border-bottom:1px solid var(--s2)"><span></span>${CPS.map(c => `<div class="col" style="align-items:center;gap:2px"><span style="font-size:14px;font-weight:600">${L(c.n)}</span><span class="mu xs">${dayWord(c.d)}</span></div>`).join('')}</div>
   ${TESTS.map(t => `<div style="${grid};align-items:center;padding:10px 14px;border-bottom:1px solid #1F2226"><div class="col" style="gap:2px"><span style="font-size:14px;font-weight:500">${L(t.n)}</span><span class="mu xs">${L(t.u)}</span></div>${CPS.map(c => { const v = S.tests[c.k] && S.tests[c.k][t.k] != null ? num(S.tests[c.k][t.k]) : null; return v != null ? `<button data-a="openTest" data-cp="${c.k}" style="background:none;border:none;font:700 17px var(--disp);text-align:center">${v}</button>` : `<button data-a="openTest" data-cp="${c.k}" style="height:40px;border-radius:12px;border:1.5px dashed var(--ac);background:transparent;color:var(--ac);font:600 13px var(--body)">${T('Ввести', 'Add')}</button>`; }).join('')}</div>`).join('')}</div></div>`;
@@ -1004,6 +1163,7 @@ function render() {
   else if (ui.overlay === 'stretch') h += vStretch();
   else if (ui.overlay === 'test') h += vTest();
   else if (ui.overlay === 'help') h += vHelp();
+  else if (ui.overlay === 'compare') h += vCompare();
   const curSheetKey = ui.sheet ? ui.sheet.kind + ':' + (ui.sheet.slot != null ? ui.sheet.slot : ui.sheet.day != null ? ui.sheet.day : '') : null;
   const sameSheet = !!curSheetKey && curSheetKey === lastSheetKey;
   const sheetNoAnim = sameSheet ? ' noanim' : '';
@@ -1013,10 +1173,11 @@ function render() {
     const inner = k === 'variant' ? vVariantSheet() : k === 'warmup' ? vWarmupSheet() : k === 'cooldown' ? vCooldownSheet() : k === 'log' ? vLogSheet() : k === 'day' ? vDaySheet() : k === 'export' ? vExportSheet() : k === 'import' ? vImportSheet() : k === 'changelog' ? vChangelogSheet() : vConfirmSheet();
     h += `<div class="shw${sheetNoAnim}" data-a="sheetBg"><div class="sheet${sheetNoAnim}" role="dialog" aria-modal="true">${inner}</div></div>`;
   }
+  if (ui.photoView) h += vPhotoView();
   document.getElementById('app').innerHTML = h;
   document.querySelectorAll('[data-scroll]').forEach(el => { if (keep[el.dataset.scroll]) el.scrollTop = keep[el.dataset.scroll]; });
   const ns = document.querySelector('.sheet'); if (ns && sameSheet && sheetTop) ns.scrollTop = sheetTop;
-  document.body.style.overflow = ui.overlay || ui.sheet ? 'hidden' : '';
+  document.body.style.overflow = ui.overlay || ui.sheet || ui.photoView ? 'hidden' : '';
 }
 let toastT;
 function toast(t) {
@@ -1205,8 +1366,39 @@ const A = {
     S = restored;
     ui.sheet = null; toast(T('Попередню копію відновлено', 'Previous backup restored'));
   },
+  openPhoto: d => { if (photos.some(p => p.id === d.id)) { ui.photoView = d.id; render(); } return false; },
+  closePhoto: () => { ui.photoView = null; render(); return false; },
+  photoNav: d => {
+    if (photos.length < 2) return false;
+    const i = photos.findIndex(p => p.id === ui.photoView);
+    if (i < 0) return false;
+    ui.photoView = photos[(i + +d.d + photos.length) % photos.length].id;
+    render(); return false;
+  },
+  photoShare: d => { const p = photos.find(x => x.id === d.id); sharePhoto(p); return false; },
+  photoDel: d => {
+    const i = photos.findIndex(x => x.id === d.id);
+    if (i < 0) return false;
+    photoDelete(d.id).then(() => {
+      if (photos.length === 0) { ui.photoView = null; if (ui.overlay === 'compare') ui.overlay = null; }
+      else {
+        ui.photoView = photos[Math.min(i, photos.length - 1)].id;
+        if (photos.length < 2 && ui.overlay === 'compare') ui.overlay = null;
+      }
+      toast(T('Фото видалено', 'Photo deleted'));
+      render();
+    });
+    return false;
+  },
+  openCompare: () => { if (photos.length >= 2) { ui.cmpL = 0; ui.cmpR = photos.length - 1; ui.overlay = 'compare'; render(); } return false; },
+  cmpStep: d => {
+    if (photos.length < 2) return false;
+    const k = d.side === 'L' ? 'cmpL' : 'cmpR';
+    ui[k] = (ui[k] + +d.d + photos.length) % photos.length;
+    render(); return false;
+  },
   resetOpen: () => { confirmSheet({ title: () => T('Почати заново?', 'Start over?'), text: () => T('Щоденник, заміри й налаштування буде видалено. Автоматично збережемо аварійну копію в Налаштуваннях.', 'Your log, check-ins and settings will be deleted. An emergency backup will be kept in Settings.'), yes: 'resetDo', yesL: () => T('Видалити й почати', 'Delete and restart'), danger: true }); return false; },
-  resetDo: () => { saveEmergencyBackup(); const lang = S.lang, introSeen = S.introSeen, installDismissed = S.installDismissed; S = defaults(); S.lang = lang; S.introSeen = introSeen; S.installDismissed = installDismissed; ui.sheet = null; ui.tab = 'home'; window.scrollTo(0, 0); toast(T('Програму почато заново', 'Program restarted')); }
+  resetDo: () => { saveEmergencyBackup(); clearAllPhotos(); const lang = S.lang, introSeen = S.introSeen, installDismissed = S.installDismissed; S = defaults(); S.lang = lang; S.introSeen = introSeen; S.installDismissed = installDismissed; ui.sheet = null; ui.photoView = null; ui.tab = 'home'; window.scrollTo(0, 0); toast(T('Програму почато заново', 'Program restarted')); }
 };
 const backupFilename = () => 'bodyloop-' + todayStr() + '.json';
 function markBackedUp(method) { S.lastBackupAt = todayStr(); S.backupSnoozeUntil = null; save(); if (method) track('backup_saved', { method }); }
@@ -1258,6 +1450,7 @@ document.addEventListener('change', e => {
   const f = e.target.dataset && e.target.dataset.f;
   if (f === 'startDate' && isValidDateStr(e.target.value)) { userTouched = true; S.startDate = e.target.value; save(); render(); }
   if (f === 'impFile' && e.target.files[0]) { const r = new FileReader(); r.onload = () => { ui.impText = String(r.result || ''); const t = document.getElementById('imp'); if (t) t.value = ui.impText; }; r.readAsText(e.target.files[0]); }
+  if (f === 'photoAdd' && e.target.files[0]) { const file = e.target.files[0], day = +e.target.dataset.day; e.target.value = ''; addDayPhoto(day, file); }
 });
 document.addEventListener('input', e => {
   const f = e.target.dataset && e.target.dataset.f;
@@ -1275,7 +1468,8 @@ document.addEventListener('input', e => {
 document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (ui.sheet) { ui.sheet = null; render(); }
+  if (ui.photoView) { ui.photoView = null; render(); }
+  else if (ui.sheet) { ui.sheet = null; render(); }
   else if (ui.overlay === 'workout') { A.wkClose(); }
   else if (ui.overlay) { ui.overlay = null; render(); }
 });
@@ -1444,5 +1638,6 @@ window.addEventListener('appinstalled', () => { deferredInstall = null; S.instal
 window.addEventListener('load', () => {
   track('pwa_open', { standalone: isStandalone(), lang: S.lang, day: Math.max(0, curDay()) });
 });
+loadPhotos().then(list => { if (list.length) render(); });
 render();
 if (S.session) { wakeLock(); syncTimer(); }
