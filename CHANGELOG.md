@@ -3,6 +3,11 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.5.1] — 2026-12-13
+
+### Added
+- Quick camera button (`44×44`, `capture="environment"`) in the workout screen header so progress photos can be taken directly during rest pauses between rounds, with a live count badge (`1–3`) and 1-tap viewer access at `3/3`.
+
 ## [1.5.0] — 2026-12-11
 
 ### Added

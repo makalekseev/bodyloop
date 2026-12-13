@@ -20,8 +20,11 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 const CHANGELOG = [
+  { v: '1.5.1', d: '2026-12-13', items: [
+    { uk: 'Кнопка камери у верхньому куті екрана тренування — можна робити фото прямо в паузах між колами', en: 'Quick camera button in the workout header so you can take progress photos right during rest between rounds' }
+  ] },
   { v: '1.5.0', d: '2026-12-11', items: [
     { uk: 'Фото прогресу після тренування й у щоденнику (до 3 фото на день, одразу з камери, зберігаються лише на пристрої)', en: 'Progress photos after workouts and in the log (up to 3 per day, straight from the camera, stored on-device only)' },
     { uk: 'Галерея й порівняння «До і після» у вкладці «Прогрес»', en: 'Photo gallery and Before & after comparison in the Progress tab' }
@@ -859,8 +862,14 @@ function vWorkout() {
   const tech = ss.tech ? EVENTS.find(e => e.id === ss.tech) : null;
   const label = ss.phase === 'warmup' ? T('Розминка', 'Warm-up') : ss.phase === 'cooldown' ? T('Заминка', 'Cool-down') : ss.phase === 'finish' ? T('Готово', 'Done')
     : ss.mode === 'sets' ? T('Підхід ', 'Set ') + (st.r + 1) + T(' з ', ' of ') + ss.rounds : T('Коло ', 'Round ') + (st.r + 1) + T(' з ', ' of ') + ss.rounds;
+  const dp = ss.phase === 'finish' ? [] : dayPhotos(ss.day);
+  const camBadge = dp.length ? `<span style="position:absolute;top:-2px;right:-2px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--ac);color:var(--ink);font:700 11px var(--body);display:flex;align-items:center;justify-content:center">${dp.length}</span>` : '';
+  const wkCam = ss.phase === 'finish' ? '<span style="width:44px"></span>'
+    : dp.length < MAX_DAY_PHOTOS
+      ? `<label class="ibtn" style="position:relative;cursor:pointer" aria-label="${T('Зробити фото', 'Take a photo')}"><input type="file" accept="image/*" capture="environment" data-f="photoAdd" data-day="${ss.day}" hidden>${ic('camera', 19)}${camBadge}</label>`
+      : `<button class="ibtn" style="position:relative" data-a="openPhoto" data-id="${dp[dp.length - 1].id}" aria-label="${T('Фото прогресу', 'Progress photos')}">${ic('camera', 19)}${camBadge}</button>`;
   let h = `<div class="ov" data-scroll="wk"><div class="screen" style="gap:18px;min-height:100dvh">
-  <div class="row between"><button class="ibtn" data-a="wkClose" aria-label="${T('Перервати тренування', 'Stop workout')}">${ic('x')}</button><div class="col" style="align-items:center;gap:2px"><span class="mu sm">${label}</span><span class="disp tnum" style="font-weight:500;font-size:18px" data-elapsed>${fmtT(elapsed)}</span></div><span style="width:44px"></span></div>`;
+  <div class="row between"><button class="ibtn" data-a="wkClose" aria-label="${T('Перервати тренування', 'Stop workout')}">${ic('x')}</button><div class="col" style="align-items:center;gap:2px"><span class="mu sm">${label}</span><span class="disp tnum" style="font-weight:500;font-size:18px" data-elapsed>${fmtT(elapsed)}</span></div>${wkCam}</div>`;
   const groups = ss.mode === 'sets' ? 4 : ss.rounds, per = ss.mode === 'sets' ? ss.rounds : 4;
   h += `<div style="display:grid;grid-template-columns:repeat(${groups},minmax(0,1fr));gap:8px">`;
   for (let g = 0; g < groups; g++) {
