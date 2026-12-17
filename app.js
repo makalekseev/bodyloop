@@ -20,8 +20,11 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.6.4';
+const VERSION = '1.6.5';
 const CHANGELOG = [
+  { v: '1.6.5', d: '2026-12-17', items: [
+    { uk: 'Зміну типу дня перенесено всередину «Змінити запис» — єдина форма редагування для типу дня, вправ і повторень', en: 'Moved day-type switching inside “Edit entry” — one unified edit form for day type, exercises, and reps' }
+  ] },
   { v: '1.6.4', d: '2026-12-17', items: [
     { uk: 'У щоденнику пройдені дні тепер одразу відкриваються в режимі історії (зі списком вправ, повторень і фото), а не редагування', en: 'Logged days in the Log now open directly in a read-only history view (with exercises, reps, and photos) instead of edit mode' },
     { uk: 'Захист від випадкового стирання: заміна або видалення записаного тренування тепер просить підтвердження', en: 'Accidental wipe protection: replacing or deleting a logged workout now asks for confirmation' }
@@ -1066,13 +1069,14 @@ function vCdGuide() {
   return `<div class="gmodal" data-a="cdGuideBg" role="dialog" aria-modal="true"><div class="gcard"><div class="row between"><div class="col" style="gap:2px"><span class="disp" style="font-size:18px">${L(c.n)}</span><span class="mu xs">${cooldownLabel(c)}</span></div><button class="ibtn" data-a="closeCdGuide" aria-label="${T('Закрити', 'Close')}">${ic('x')}</button></div>
   ${c.img ? `<img src="${c.img}" alt="${L(c.n)}">` : ''}${c.tip ? `<span style="font-size:14px;line-height:1.5;color:var(--tx)">${L(c.tip)}</span>` : ''}<button class="btn pri" data-a="closeCdGuide">${T('Зрозуміло', 'Got it')}</button></div></div>`;
 }
-function openLog(day) {
+function openLog(day, forceType) {
   const p = plan(day), ex = S.log[day];
+  const type = forceType || (ex && ex.type && ex.type !== 'test' ? ex.type : 'train');
   const rounds = (ex && ex.rounds) || p.rounds;
   const reps = (ex && ex.slots) ? ex.slots.map(s => s.reps) : p.slots.map(s => s.reps);
   const names = (ex && ex.slots) ? ex.slots.map(s => s.nObj || s.n) : p.slots.map(s => s.nObj);
   const ids = names.map((_, i) => (ex && ex.slots && ex.slots[i]) ? matchVariantId(i, ex.slots[i]) : p.slots[i].id);
-  ui.sheet = { kind: 'log', day, rounds, reps, origRounds: rounds, origReps: reps.slice(), origTotal: (ex && ex.type === 'train' && ex.total != null) ? ex.total : null, names, ids, rating: (ex && ex.rating) || 'ok' };
+  ui.sheet = { kind: 'log', day, type, rounds, reps, origRounds: rounds, origReps: reps.slice(), origTotal: (ex && ex.type === 'train' && ex.total != null) ? ex.total : null, names, ids, rating: (ex && ex.rating) || 'ok' };
   render();
 }
 function logSheetTotal(Lg) {
@@ -1080,12 +1084,14 @@ function logSheetTotal(Lg) {
   return unchanged ? Lg.origTotal : Lg.reps.reduce((a, b) => a + b, 0) * Lg.rounds;
 }
 function vLogSheet() {
-  const Lg = ui.sheet;
-  return `<div class="grab"></div><div class="col g4"><span class="label">${T('День', 'Day')} ${Lg.day} · ${fmtDate(dateOf(Lg.day))}</span><span class="disp" style="font-size:22px">${T('Записати результат', 'Log result')}</span></div>
-  <div class="list"><div class="li"><span class="grow" style="font-weight:500">${S.mode === 'sets' ? T('Підходів', 'Sets') : T('Кіл', 'Rounds')}</span>${stepper(Lg.rounds, 'lgRounds')}</div>
+  const Lg = ui.sheet, isTrain = Lg.type === 'train';
+  const typeGrid = `<div class="col g8"><span class="label">${T('Тип дня', 'Day type')}</span><div class="grid2" style="gap:8px">${['train', 'stretch', 'rest', 'sick'].map(t => `<button data-a="lgType" data-t="${t}" class="row" style="height:48px;padding:0 12px;border-radius:14px;border:none;font-size:14px;${Lg.type === t ? 'background:var(--tx);color:var(--ink);font-weight:600' : 'background:var(--s2)'}"><span class="dot" style="background:${TYPES[t].c}"></span>${L(TYPES[t].l)}</button>`).join('')}</div></div>`;
+  const trainFields = isTrain ? `<div class="list"><div class="li"><span class="grow" style="font-weight:500">${S.mode === 'sets' ? T('Підходів', 'Sets') : T('Кіл', 'Rounds')}</span>${stepper(Lg.rounds, 'lgRounds')}</div>
   ${Lg.names.map((n, i) => `<div class="li"><button class="grow col" data-a="lgVariant" data-s="${i}" style="background:none;border:none;text-align:left;padding:0;min-height:44px;justify-content:center;gap:2px"><span class="row" style="gap:4px;font-size:15px;font-weight:500">${esc(L(n))}<span style="color:var(--dim)">${ic('down', 14)}</span></span><span class="mu xs">${SLOTS[i] ? L(SLOTS[i].name) : ''}</span></button>${stepper(Lg.reps[i], 'lgReps', `data-s="${i}"`)}</div>`).join('')}</div>
   <div class="col g8"><span class="label">${T('Як пройшло?', 'How did it feel?')}</span><div class="seg" style="background:var(--s2)">${RATE().map(r => `<button class="${Lg.rating === r[0] ? 'on' : ''}" data-a="lgRate" data-r="${r[0]}">${r[1]}</button>`).join('')}</div></div>
-  <span class="mu sm">${T('Усього: ', 'Total: ') + logSheetTotal(Lg) + ' ' + T('повторень', 'reps')}</span>
+  <span class="mu sm">${T('Усього: ', 'Total: ') + logSheetTotal(Lg) + ' ' + T('повторень', 'reps')}</span>` : '';
+  return `<div class="grab"></div><div class="col g4"><span class="label">${T('День', 'Day')} ${Lg.day} · ${fmtDate(dateOf(Lg.day))}</span><span class="disp" style="font-size:22px">${S.log[Lg.day] ? T('Змінити запис', 'Edit entry') : T('Записати результат', 'Log result')}</span></div>
+  ${typeGrid}${trainFields}
   <button class="btn pri" data-a="lgSave">${T('Зберегти', 'Save')}</button>${S.log[Lg.day] ? `<button class="btn ghost" data-a="${S.log[Lg.day].type === 'train' ? 'clearDayConfirm' : 'clearDay'}" data-day="${Lg.day}">${T('Видалити запис', 'Delete entry')}</button>` : ''}`;
 }
 
@@ -1134,11 +1140,11 @@ function vDiary() {
   <span class="mu sm">${T('Натисни на минулий день, щоб позначити його заднім числом.', 'Tap a past day to fill it in later.')}</span></div>`;
 }
 function vDaySheet() {
-  const n = ui.sheet.day, Lg = S.log[n], editType = !!ui.sheet.editType;
-  if (!Lg || editType) {
-    return `<div class="grab"></div><div class="col g4"><span class="label">${editType ? T('Змінити тип дня', 'Change day type') : fmtDate(dateOf(n))}</span><span class="disp" style="font-size:22px">${T('День', 'Day')} ${n}</span></div>
-    <div class="grid2" style="gap:8px">${['train', 'stretch', 'rest', 'sick'].map(t => `<button data-a="dsType" data-t="${t}" class="row" style="height:56px;padding:0 14px;border-radius:16px;border:none;${Lg && Lg.type === t ? 'background:var(--tx);color:var(--ink);font-weight:600' : 'background:var(--s2)'}"><span class="dot" style="background:${TYPES[t].c}"></span>${L(TYPES[t].l)}</button>`).join('')}</div>
-    ${editType ? `<button class="btn sec" data-a="dsEditCancel">${T('Назад', 'Back')}</button>` : `${vPhotoStrip(n)}<button class="btn sec" data-a="closeSheet">${T('Закрити', 'Close')}</button>`}`;
+  const n = ui.sheet.day, Lg = S.log[n];
+  if (!Lg) {
+    return `<div class="grab"></div><div class="col g4"><span class="label">${fmtDate(dateOf(n))}</span><span class="disp" style="font-size:22px">${T('День', 'Day')} ${n}</span></div>
+    <div class="grid2" style="gap:8px">${['train', 'stretch', 'rest', 'sick'].map(t => `<button data-a="dsType" data-t="${t}" class="row" style="height:56px;padding:0 14px;border-radius:16px;border:none;background:var(--s2)"><span class="dot" style="background:${TYPES[t].c}"></span>${L(TYPES[t].l)}</button>`).join('')}</div>
+    ${vPhotoStrip(n)}<button class="btn sec" data-a="closeSheet">${T('Закрити', 'Close')}</button>`;
   }
   const tObj = TYPES[Lg.type];
   const pill = `<span class="row" style="gap:6px;height:30px;padding:0 12px;border-radius:999px;background:var(--s2);font-size:13px;font-weight:600;flex-shrink:0"><span class="dot" style="background:${tObj.c}"></span>${L(tObj.l)}</span>`;
@@ -1160,11 +1166,10 @@ function vDaySheet() {
       body = `<div class="list">${TESTS.filter(t => cp[t.k] != null).map(t => `<div class="li" style="min-height:46px"><span class="grow" style="font-size:15px">${L(t.n)}</span><span class="disp" style="font-size:16px">${num(cp[t.k])} <span class="mu xs" style="font-family:var(--body);font-weight:500">${L(t.u)}</span></span></div>`).join('')}</div>`;
     }
   }
-  const actions = Lg.type === 'train'
-    ? `<button class="btn pri" data-a="openLog" data-day="${n}">${T('Змінити запис', 'Edit entry')}</button><div class="grid2"><button class="btn sec" data-a="dsEditType">${T('Тип дня', 'Day type')}</button><button class="btn sec" data-a="closeSheet">${T('Закрити', 'Close')}</button></div>`
-    : `<button class="btn sec" data-a="dsEditType">${T('Змінити тип дня', 'Change day type')}</button><button class="btn ghost" data-a="clearDay" data-day="${n}">${T('Очистити день', 'Clear day')}</button><button class="btn sec" data-a="closeSheet">${T('Закрити', 'Close')}</button>`;
   return `<div class="grab"></div><div class="row between"><div class="col g4"><span class="label">${fmtDate(dateOf(n))}</span><span class="disp" style="font-size:22px">${T('День', 'Day')} ${n}</span></div>${pill}</div>
-  ${body}${vPhotoStrip(n)}${actions}`;
+  ${body}${vPhotoStrip(n)}
+  <button class="btn pri" data-a="openLog" data-day="${n}">${T('Змінити запис', 'Edit entry')}</button>
+  <button class="btn sec" data-a="closeSheet">${T('Закрити', 'Close')}</button>`;
 }
 
 // ---------- Progress ----------
@@ -1393,10 +1398,26 @@ const A = {
   edWarm: () => { S.warmup = !S.warmup; },
   edReset: () => { S.repsOverride = {}; S.roundsOverride = null; S.slotVariant = [null, null, null, null]; toast(T('План скинуто до програми', 'Plan reset to the program')); },
   openLog: d => { openLog(+d.day); return false; },
+  lgType: d => { ui.sheet.type = d.t; render(); return false; },
   lgRounds: d => { ui.sheet.rounds = Math.max(1, ui.sheet.rounds + +d.d); },
   lgReps: d => { ui.sheet.reps[+d.s] = Math.max(0, ui.sheet.reps[+d.s] + +d.d); },
   lgRate: d => { ui.sheet.rating = d.r; },
-  lgSave: () => { const Lg = ui.sheet, ex = S.log[Lg.day] || {}; const isNew = !ex.done; S.log[Lg.day] = { type: 'train', done: true, manual: !ex.dur, mode: ex.mode || S.mode, rounds: Lg.rounds, total: logSheetTotal(Lg), dur: ex.dur || 0, rating: Lg.rating, slots: Lg.names.map((n, i) => ({ id: Lg.ids && Lg.ids[i], nObj: n, reps: Lg.reps[i] })), date: dstr(dateOf(Lg.day)) }; if (isNew) track('workout_log_manual', { day: Lg.day, rating: Lg.rating }); ui.sheet = null; ui.overlay = null; toast(T('Записано', 'Logged')); },
+  lgSave: () => {
+    const Lg = ui.sheet, ex = S.log[Lg.day] || {};
+    if (Lg.type !== 'train') {
+      if (ex.type === 'train') {
+        confirmSheet({ day: Lg.day, newType: Lg.type, title: () => T('Замінити тренування?', 'Replace workout?'), text: () => T('Записане тренування за день ' + Lg.day + ' (' + ex.total + ' повторень) буде замінено на «' + L(TYPES[Lg.type].l) + '».', 'The logged workout for day ' + Lg.day + ' (' + ex.total + ' reps) will be replaced with “' + L(TYPES[Lg.type].l) + '”.'), yes: 'dsReplace', yesL: () => T('Замінити', 'Replace'), danger: true });
+        return false;
+      }
+      S.log[Lg.day] = { type: Lg.type, done: Lg.type === 'stretch', date: dstr(dateOf(Lg.day)) };
+      ui.sheet = null; ui.overlay = null; toast(T('Збережено', 'Saved'));
+      return;
+    }
+    const isNew = !ex.done;
+    S.log[Lg.day] = { type: 'train', done: true, manual: !ex.dur, mode: ex.mode || S.mode, rounds: Lg.rounds, total: logSheetTotal(Lg), dur: ex.dur || 0, rating: Lg.rating, slots: Lg.names.map((n, i) => ({ id: Lg.ids && Lg.ids[i], nObj: n, reps: Lg.reps[i] })), date: dstr(dateOf(Lg.day)) };
+    if (isNew) track('workout_log_manual', { day: Lg.day, rating: Lg.rating });
+    ui.sheet = null; ui.overlay = null; toast(T('Записано', 'Logged'));
+  },
   markDay: d => { S.log[curDay()] = { type: d.t, done: false, date: todayStr() }; toast(T('Позначено в щоденнику', 'Marked in log')); },
   clearDay: d => { delete S.log[+d.day]; ui.sheet = null; },
   clearDayConfirm: d => {
@@ -1422,16 +1443,10 @@ const A = {
     track('test_saved', { checkpoint: ui.testCp });
     ui.overlay = null; toast(T('Результати збережено', 'Results saved'));
   },
-  openDay: d => { ui.sheet = { kind: 'day', day: +d.day, editType: false }; render(); return false; },
-  dsEditType: () => { ui.sheet.editType = true; render(); return false; },
-  dsEditCancel: () => { ui.sheet.editType = false; render(); return false; },
+  openDay: d => { ui.sheet = { kind: 'day', day: +d.day }; render(); return false; },
   dsType: d => {
-    const n = ui.sheet.day, ex = S.log[n];
-    if (d.t === 'train') { openLog(n); return false; }
-    if (ex && ex.type === 'train') {
-      confirmSheet({ day: n, newType: d.t, title: () => T('Замінити тренування?', 'Replace workout?'), text: () => T('Записане тренування за день ' + n + ' (' + ex.total + ' повторень) буде замінено на «' + L(TYPES[d.t].l) + '».', 'The logged workout for day ' + n + ' (' + ex.total + ' reps) will be replaced with “' + L(TYPES[d.t].l) + '”.'), yes: 'dsReplace', yesL: () => T('Замінити', 'Replace'), danger: true });
-      return false;
-    }
+    const n = ui.sheet.day;
+    if (d.t === 'train') { openLog(n, 'train'); return false; }
     S.log[n] = { type: d.t, done: d.t === 'stretch', date: dstr(dateOf(n)) };
     ui.sheet = null;
   },

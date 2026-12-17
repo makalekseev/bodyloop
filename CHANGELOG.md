@@ -3,6 +3,11 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.6.5] — 2026-12-17
+
+### Changed
+- Moved day-type switching inside the unified **Edit entry** sheet (`vLogSheet`) so day type, exercises, reps, and rating are all edited in one place; logged days in Diary (`vDaySheet`) now have a single **Edit entry** button + **Close**.
+
 ## [1.6.4] — 2026-12-17
 
 ### Changed
