@@ -20,8 +20,11 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.6.1';
+const VERSION = '1.6.2';
 const CHANGELOG = [
+  { v: '1.6.2', d: '2026-12-17', items: [
+    { uk: 'Очищено Налаштування від дублюючих параметрів тренування (база, ціль, відпочинок, розминка й заминка)', en: 'Decluttered Settings by removing redundant workout controls (base, target, rest, warm-up, and cool-down)' }
+  ] },
   { v: '1.6.1', d: '2026-12-17', items: [
     { uk: 'Зміна варіанта вправи прямо під час тренування (натисни на назву поточної вправи)', en: 'Swap exercise variations right during an active workout (tap the current exercise title)' },
     { uk: 'Редагування вправ у вже записаному тренуванні в щоденнику', en: 'Edit logged exercises for any completed workout in the log' }
@@ -1002,7 +1005,7 @@ function vEditor() {
   <div class="li"><button class="grow col" data-a="openWarmup" style="background:none;border:none;text-align:left;padding:0;gap:2px"><span class="row" style="gap:4px;font-size:16px;font-weight:500">${T('Розминка', 'Warm-up')}<span style="color:var(--dim)">${ic('down', 14)}</span></span><span class="mu xs">${L(p.warmupObj.n)} · ${p.warmupMin} ${T('хв', 'min')}</span></button>${toggle(p.warmup, 'edWarm', T('Розминка', 'Warm-up'))}</div>
   <button class="li" data-a="openCooldown"><span class="grow col" style="gap:2px"><span style="font-weight:500">${T('Заминка', 'Cool-down')}</span><span class="mu xs">${(() => { const n = cooldownItems().length; return n ? `${n} ${exWord(n)} · ~${cooldownTotalMin()} ${T('хв', 'min')}` : T('Вимкнено', 'Off'); })()}</span></span><span class="mu">${ic('chev', 16)}</span></button></div>
   <div class="grid2"><div class="tile"><b style="font-size:20px">~${estMinutes(p)} ${T('хв', 'min')}</b><span class="mu xs">${T('приблизно', 'estimated')}</span></div><div class="tile"><b style="font-size:20px">${p.slots.reduce((a, s) => a + s.reps, 0) * p.rounds}</b><span class="mu xs">${T('повторень усього', 'total reps')}</span></div></div>
-  <span class="mu sm" style="padding:0 4px">${T('База ', 'Base ') + S.base + T(' · схема ', ' · scheme ') + scheme(S.base)}. ${T('Базу й ціль можна змінити в налаштуваннях.', 'Change base and target in Settings.')}</span>
+  <span class="mu sm" style="padding:0 4px">${T('База ', 'Base ') + S.base + T(' · схема ', ' · scheme ') + scheme(S.base)}.</span>
   <div style="flex:1"></div>
   <button class="btn pri big" data-a="startWorkout">${ic('play', 18)}${T('Почати', 'Start')}</button>
   <button class="btn sec" data-a="openLog" data-day="${day}">${T('Вже потренувався — записати результат', 'Already trained — log result')}</button></div></div>`;
@@ -1161,14 +1164,7 @@ function vSettings() {
   <span class="label" style="padding:8px 4px 0">${T('Програма', 'Program')}</span>
   <div class="list"><button class="li" data-a="openHelp"><span class="grow">${T('Як це працює', 'How it works')}</span><span class="mu">${ic('chev', 16)}</span></button>
   <div class="li"><span class="grow">${T('Дата старту', 'Start date')}</span><input type="date" data-f="startDate" value="${esc(S.startDate)}" class="inp" style="width:auto;padding:6px 10px" lang="${LANG}"></div>
-  <div class="li"><span class="grow">${T('Сьогодні', 'Today')}</span><span class="mu">${dayWord(curDay())}</span></div></div>
-  <span class="label" style="padding:8px 4px 0">${T('Повторення · співвідношення 1-2-2-2', 'Reps · ratio 1-2-2-2')}</span>
-  <div class="list"><div class="li"><span class="grow">${T('Поточна база', 'Current base')}<br><span class="mu xs">${scheme(S.base)}${Object.keys(S.repsOverride).length ? T(' · є ручні правки', ' · custom reps active') : ''}</span></span>${stepper(S.base, 'setBase')}</div>
-  <div class="li"><span class="grow">${T('Ціль', 'Target')}<br><span class="mu xs">${scheme(S.target)}</span></span>${stepper(S.target, 'setTarget')}</div></div>
-  <span class="label" style="padding:8px 4px 0">${T('Тренування', 'Workout')}</span>
-  <div class="list"><div class="li"><span class="grow">${T('Відпочинок між колами', 'Rest between rounds')}</span>${stepper(S.rest + ' ' + T('с', 's'), 'edRest')}</div>
-  <div class="li"><button class="grow col" data-a="openWarmup" style="background:none;border:none;text-align:left;padding:0;gap:2px"><span class="row" style="gap:4px;font-size:16px">${T('Розминка', 'Warm-up')}<span style="color:var(--dim)">${ic('down', 14)}</span></span><span class="mu xs">${L(warmupOf(S.warmupType).n)} · ${S.warmupMin} ${T('хв', 'min')}</span></button>${toggle(S.warmup, 'edWarm', T('Розминка', 'Warm-up'))}</div>
-  <button class="li" data-a="openCooldown"><span class="grow col" style="gap:2px"><span>${T('Заминка', 'Cool-down')}</span><span class="mu xs">${(() => { const n = cooldownItems().length; return n ? `${n} ${exWord(n)} · ~${cooldownTotalMin()} ${T('хв', 'min')}` : T('Вимкнено', 'Off'); })()}</span></span><span class="mu">${ic('chev', 16)}</span></button>
+  <div class="li"><span class="grow">${T('Сьогодні', 'Today')}</span><span class="mu">${dayWord(curDay())}</span></div>
   <div class="li"><span class="grow">${T('Звук наприкінці відпочинку', 'Sound when rest ends')}</span>${toggle(S.sound, 'setSound', T('Звук', 'Sound'))}</div></div>
   <span class="label" style="padding:8px 4px 0">${T('Дані', 'Data')}</span>
   <div class="list"><button class="li" data-a="exportOpen"><span class="grow">${T('Експорт щоденника', 'Export log')}${S.lastBackupAt ? `<br><span class="mu xs">${T('Остання копія: ', 'Last backup: ') + fmtDate(parseD(S.lastBackupAt))}</span>` : ''}</span><span class="mu">${ic('chev', 16)}</span></button>

@@ -3,6 +3,11 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.6.2] — 2026-12-17
+
+### Changed
+- Decluttered Settings by removing redundant base/target rep steppers and duplicate rest/warm-up/cool-down controls (already available directly on Home and in the Workout Editor), keeping the rest-end sound toggle under Program.
+
 ## [1.6.1] — 2026-12-17
 
 ### Added

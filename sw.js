@@ -1,5 +1,5 @@
 // Bodyloop service worker: offline app shell + cached fonts
-const CACHE = 'bodyloop-v1.6.1';
+const CACHE = 'bodyloop-v1.6.2';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
   'img/cd-fold.jpg', 'img/cd-knees.jpg', 'img/cd-squat.jpg', 'img/cd-hip90.jpg', 'img/cd-lunge.jpg', 'img/cd-frog.jpg', 'img/cd-cossack.jpg'];
 function fetchWithTimeout(req, ms) {
