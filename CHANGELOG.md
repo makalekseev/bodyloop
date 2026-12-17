@@ -3,6 +3,11 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.6.3] — 2026-12-17
+
+### Changed
+- Removed the hidden `target` ceiling from auto level-up (`levelUpReady`) and updated the “How it works” copy so three “easy” workouts in a row always suggest the next rep scheme (`S.base + 1`).
+
 ## [1.6.2] — 2026-12-17
 
 ### Changed

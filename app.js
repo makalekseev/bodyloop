@@ -20,8 +20,11 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.6.2';
+const VERSION = '1.6.3';
 const CHANGELOG = [
+  { v: '1.6.3', d: '2026-12-17', items: [
+    { uk: 'Прибрано стелю «Ціль» в автопідвищенні — після трьох «легко» поспіль Bodyloop завжди запропонує +1 крок', en: 'Removed the target ceiling from auto level-up — three “easy” workouts in a row always offer the next step' }
+  ] },
   { v: '1.6.2', d: '2026-12-17', items: [
     { uk: 'Очищено Налаштування від дублюючих параметрів тренування (база, ціль, відпочинок, розминка й заминка)', en: 'Decluttered Settings by removing redundant workout controls (base, target, rest, warm-up, and cool-down)' }
   ] },
@@ -592,7 +595,7 @@ function estMinutes(p) {
 }
 const defType = d => isTestDay(d) ? 'test' : (d % 7 === 0 ? 'stretch' : 'train');
 function levelUpReady(day) {
-  if (S.base >= S.target || S.levelSnooze === day || [21, 22, 23, 42, 43, 44].includes(day)) return false;
+  if (S.base >= 50 || S.levelSnooze === day || [21, 22, 23, 42, 43, 44].includes(day)) return false;
   const ds = Object.keys(S.log).map(Number).filter(d => d > S.lastLevelUpDay && d <= day && S.log[d].type === 'train' && S.log[d].done).sort((a, b) => b - a).slice(0, 3);
   return ds.length === 3 && ds.every(d => S.log[d].rating === 'easy');
 }
@@ -667,10 +670,8 @@ function vHelp() {
     [T('Відпочинок 30–60 секунд.', 'Rest 30–60 seconds.'), T('Дихання вирівнялося — починай наступне коло.', 'Once your breathing settles, start the next round.')]
   ];
   const schBase = `<span style="white-space:nowrap">${scheme(S.base)}</span>`;
-  const schTarget = `<span style="white-space:nowrap">${scheme(S.target)}</span>`;
-  const loadText = S.base >= S.target
-    ? T('Повторення не ростуть — ростуть кола. Ти вже на цільовій схемі ' + schBase + '.', 'Reps don’t grow — rounds do. You’re already at your target scheme ' + schBase + '.')
-    : T('Повторення не ростуть — ростуть кола. Старт ' + schBase + '. Після тренування познач, як пройшло: три «легко» поспіль — і Bodyloop запропонує ' + schTarget + '.', 'Reps don’t grow — rounds do. You start at ' + schBase + '. After each workout, rate how it felt: three “easy” in a row and Bodyloop will suggest ' + schTarget + '.');
+  const schNext = `<span style="white-space:nowrap">${scheme(S.base + 1)}</span>`;
+  const loadText = T('Повторення не ростуть самі по собі — ростуть кола. Зараз ' + schBase + '. Після тренування познач, як пройшло: три «легко» поспіль — і Bodyloop запропонує ' + schNext + '.', 'Reps stay steady while rounds grow. Right now you’re at ' + schBase + '. Rate each workout: three “easy” in a row and Bodyloop will suggest ' + schNext + '.');
   const weekColors = [TYPES.train.c, TYPES.train.c, TYPES.train.c, TYPES.rest.c, TYPES.train.c, TYPES.train.c, TYPES.stretch.c];
   const legend = [
     [TYPES.train.c, T('5 тренувань', '5 workouts')],
@@ -1408,8 +1409,6 @@ const A = {
   wkClose: () => { confirmSheet({ title: () => T('Перервати тренування?', 'Stop the workout?'), text: () => T('Зроблені підходи не збережуться. Можна повернутися й продовжити.', 'Completed sets won’t be saved. You can go back and continue.'), yes: 'wkAbort', yesL: () => T('Перервати', 'Stop'), noL: () => T('Продовжити', 'Continue'), danger: true }); return false; },
   wkAbort: () => { S.session = null; ui.overlay = null; ui.sheet = null; syncTimer(); releaseWake(); suspendAudio(); },
   setLang: d => { if (S.lang !== d.l) track('lang_switch', { lang: d.l }); S.lang = d.l; },
-  setBase: d => { S.base = Math.min(50, Math.max(1, S.base + +d.d)); S.repsOverride = {}; if (S.target < S.base) S.target = S.base; },
-  setTarget: d => { S.target = Math.min(50, Math.max(S.base, S.target + +d.d)); },
   setSound: () => { S.sound = !S.sound; if (S.sound) { unlockAudio(); beep(); } },
   exportOpen: () => { ui.sheet = { kind: 'export' }; },
   changelogOpen: () => { ui.sheet = { kind: 'changelog' }; },
