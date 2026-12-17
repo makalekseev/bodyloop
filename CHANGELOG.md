@@ -3,6 +3,12 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.6.1] — 2026-12-17
+
+### Added
+- Mid-workout exercise swapping: tap the current exercise name during a workout (circuits or sets mode) to switch its variation and reps on the fly for the current and remaining rounds.
+- Post-workout exercise editing: tap any exercise row inside the Log result sheet (`vLogSheet`) to change its variation for that day’s log entry without overwriting your future program defaults.
+
 ## [1.6.0] — 2026-12-17
 
 ### Changed

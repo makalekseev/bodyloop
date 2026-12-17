@@ -20,8 +20,12 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const CHANGELOG = [
+  { v: '1.6.1', d: '2026-12-17', items: [
+    { uk: 'Зміна варіанта вправи прямо під час тренування (натисни на назву поточної вправи)', en: 'Swap exercise variations right during an active workout (tap the current exercise title)' },
+    { uk: 'Редагування вправ у вже записаному тренуванні в щоденнику', en: 'Edit logged exercises for any completed workout in the log' }
+  ] },
   { v: '1.6.0', d: '2026-12-17', items: [
     { uk: 'Оновлена заминка з фокусом на мобільність тазу: Перекати 90/90, Випад на згиначі стегна, Поза жаби й Козацькі присідання', en: 'Refreshed cool-down focused on hip mobility: 90/90 switches, Hip flexor lunge, Frog stretch, and Cossack squats' },
     { uk: 'Ілюстрації та підказки техніки для всіх вправ заминки — натисни на мініатюру в налаштуваннях або прямо під час тренування', en: 'Illustrations and technique guides for every cool-down exercise — tap any thumbnail in settings or during a workout' }
@@ -867,6 +871,25 @@ function vCompare() {
   <div class="grid2" style="gap:10px">${col(photos[li], 'L')}${col(photos[ri], 'R')}</div>
   <span class="mu sm">${T('Гортай стрілками під фото, щоб обрати будь-які два дні.', 'Use the arrows below each photo to pick any two days.')}</span></div></div>`;
 }
+function syncSessionSlot(slot) {
+  const ss = S.session; if (!ss || !ss.slots || !ss.slots[slot]) return;
+  const id = variantId(slot), v = variantOf(slot, id), r = repsFor(slot, id);
+  ss.slots[slot] = { slot, id, nObj: v.n, hintObj: v.hint, unitObj: v.unit || null, reps: r };
+  for (let i = ss.idx; i < ss.steps.length; i++) {
+    if (ss.steps[i].s === slot) ss.steps[i].t = r;
+  }
+  if (ss.steps[ss.idx] && ss.steps[ss.idx].s === slot) ss.reps = r;
+}
+function matchVariantId(slot, entry) {
+  if (entry && typeof entry.id === 'string' && SLOTS[slot].variants.some(v => v.id === entry.id)) return entry.id;
+  if (entry) {
+    const n = entry.nObj || entry.n;
+    const uk = isObj(n) ? n.uk : n, en = isObj(n) ? n.en : n;
+    const found = SLOTS[slot].variants.find(v => v.n.uk === uk || v.n.en === en);
+    if (found) return found.id;
+  }
+  return variantId(slot);
+}
 function vWorkout() {
   const ss = S.session; if (!ss) return '';
   const elapsed = wkElapsed(ss);
@@ -912,14 +935,14 @@ function vWorkout() {
       h += `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${ss.slots.map((s, i) => { const state = i < st.s ? 'done' : i === st.s ? 'cur' : 'next'; const w = cn(s).split(' ')[0]; return `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:14px;min-width:0;${state === 'cur' ? 'background:var(--ac);color:var(--ink)' : state === 'done' ? 'background:var(--acbg);color:var(--ac)' : 'background:var(--s1);color:var(--mu)'}"><span style="font-size:12px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${w.length > 9 ? w.slice(0, 6) + '.' : w}</span><span style="font-size:12px;opacity:.8">${state === 'done' ? T('готово', 'done') : ss.rounds + '×' + s.reps}</span></div>`; }).join('')}</div>`;
       let dots = '';
       for (let k = 0; k < ss.rounds; k++) { const i = st.s * ss.rounds + k; const v = ss.done[i]; const done = k < st.r; const short = done && v < ss.steps[i].t; dots += `<div style="height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font:600 13px var(--body);${done ? 'background:var(--ac);color:var(--ink)' : k === st.r ? 'background:var(--bg);box-shadow:inset 0 0 0 2px var(--ac)' : 'background:var(--s2);color:var(--dim)'}">${done && !short ? ic('check', 16, 3) : short ? v + '/' + ss.steps[i].t : k + 1}</div>`; }
-      h += `<div class="card col" style="flex:1;justify-content:center;gap:24px;border-radius:28px"><div class="col g4"><span class="label" style="color:var(--ac)">${T('Підхід ', 'Set ') + (st.r + 1) + T(' з ', ' of ') + ss.rounds}</span><span class="disp" style="font-size:28px">${cn(cur)}</span><span class="mu" style="font-size:14px">${ch(cur)}</span>${techPill}</div><div style="display:grid;grid-template-columns:repeat(${Math.min(ss.rounds, 8)},minmax(0,1fr));gap:6px">${dots}</div>${counter}</div>`;
+      h += `<div class="card col" style="flex:1;justify-content:center;gap:24px;border-radius:28px"><div class="col g4"><span class="label" style="color:var(--ac)">${T('Підхід ', 'Set ') + (st.r + 1) + T(' з ', ' of ') + ss.rounds}</span><button data-a="wkVariant" data-s="${st.s}" class="row" style="background:none;border:none;padding:0;text-align:left;min-height:44px;gap:8px;align-self:flex-start"><span class="disp" style="font-size:28px">${cn(cur)}</span><span style="color:var(--mu);flex-shrink:0">${ic('down', 18)}</span></button><span class="mu" style="font-size:14px">${ch(cur)}</span>${techPill}</div><div style="display:grid;grid-template-columns:repeat(${Math.min(ss.rounds, 8)},minmax(0,1fr));gap:6px">${dots}</div>${counter}</div>`;
     } else {
       const base = st.r * 4;
       let rows = '';
       ss.slots.forEach((s, k) => {
         const i = base + k;
         if (i < ss.idx) rows += `<div class="row" style="height:48px;padding:0 16px;border-radius:16px;background:var(--s1)"><span style="width:22px;height:22px;border-radius:50%;background:var(--ac);color:var(--ink);display:flex;align-items:center;justify-content:center">${ic('check', 13, 3)}</span><span class="grow mu" style="font-size:15px">${cn(s)}</span><span class="disp mu" style="font-size:15px">${ss.done[i]}</span></div>`;
-        else if (i === ss.idx) rows += `<div class="card col g14" style="box-shadow:inset 0 0 0 2px var(--ac)"><div class="col g4"><span class="disp" style="font-size:24px">${cn(s)}</span><span class="mu" style="font-size:14px">${ch(s)}</span>${techPill}</div>${counter}</div>`;
+        else if (i === ss.idx) rows += `<div class="card col g14" style="box-shadow:inset 0 0 0 2px var(--ac)"><div class="col g4"><button data-a="wkVariant" data-s="${k}" class="row" style="background:none;border:none;padding:0;text-align:left;min-height:44px;gap:8px;align-self:flex-start"><span class="disp" style="font-size:24px">${cn(s)}</span><span style="color:var(--mu);flex-shrink:0">${ic('down', 16)}</span></button><span class="mu" style="font-size:14px">${ch(s)}</span>${techPill}</div>${counter}</div>`;
         else rows += `<div class="row" style="height:48px;padding:0 16px;border-radius:16px;border:1px solid var(--s2)"><span style="width:22px;height:22px;border-radius:50%;border:2px solid var(--line)"></span><span class="grow" style="font-size:15px">${cn(s)}</span><span class="disp mu" style="font-size:15px">${ss.steps[i].t}</span></div>`;
       });
       h += `<div class="col g8">${rows}</div><div style="flex:1"></div>`;
@@ -985,13 +1008,18 @@ function vEditor() {
   <button class="btn sec" data-a="openLog" data-day="${day}">${T('Вже потренувався — записати результат', 'Already trained — log result')}</button></div></div>`;
 }
 function vVariantSheet() {
-  const slot = ui.sheet.slot, sel = variantId(slot);
+  const sh = ui.sheet, slot = sh.slot, isLog = sh.ctx === 'log';
+  const sel = isLog ? sh.prevLog.ids[slot] : variantId(slot);
+  const getReps = id => isLog ? (id === sel ? sh.prevLog.reps[slot] : repsFor(slot, id)) : repsFor(slot, id);
+  const note = isLog
+    ? T('Змінить вправу лише в записі за цей день.', 'Changes the exercise for this day’s log entry only.')
+    : T('Повторення запам’ятовуються для кожного варіанта. Зміна діє від сьогодні й далі.', 'Reps are remembered for each variation. The change applies from today on.');
   return `<div class="grab"></div><div class="col g4"><span class="label">${T('Слот ', 'Slot ') + (slot + 1)} · ${L(SLOTS[slot].name)}</span><span class="disp" style="font-size:22px">${T('Обери варіант', 'Choose a variation')}</span></div>
   <div class="col g8">${SLOTS[slot].variants.map(v => { const on = v.id === sel; return `<div style="padding:14px 16px;border-radius:18px;${on ? 'background:var(--s2);box-shadow:inset 0 0 0 2px var(--ac)' : 'background:#1C1E22'}">
-    <button data-a="vSel" data-id="${v.id}" style="display:flex;align-items:center;gap:12px;width:100%;padding:0;background:none;border:none;text-align:left"><span style="width:22px;height:22px;flex-shrink:0;border-radius:50%;border:2px solid ${on ? 'var(--ac)' : '#3A3F46'};display:flex;align-items:center;justify-content:center"><span style="width:10px;height:10px;border-radius:50%;background:${on ? 'var(--ac)' : 'transparent'}"></span></span>
-    <span class="grow col" style="gap:2px"><span style="font-size:16px;font-weight:600">${L(v.n)}</span><span class="mu sm">${L(v.note)}</span></span><span class="disp" style="font-size:18px">${repsFor(slot, v.id)}</span></button>
-    ${on ? `<div class="row between" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><span class="mu" style="font-size:14px">${T('Повторень у колі', 'Reps per round')}</span>${stepper(repsFor(slot, v.id), 'vReps')}</div>` : ''}</div>`; }).join('')}</div>
-  <span class="mu sm" style="padding:0 4px;line-height:1.4">${T('Повторення запам’ятовуються для кожного варіанта. Зміна діє від сьогодні й далі.', 'Reps are remembered for each variation. The change applies from today on.')}</span>
+    <button data-a="vSel" data-id="${v.id}" style="display:flex;align-items:center;gap:12px;width:100%;padding:0;background:none;border:none;text-align:left;min-height:44px"><span style="width:22px;height:22px;flex-shrink:0;border-radius:50%;border:2px solid ${on ? 'var(--ac)' : '#3A3F46'};display:flex;align-items:center;justify-content:center"><span style="width:10px;height:10px;border-radius:50%;background:${on ? 'var(--ac)' : 'transparent'}"></span></span>
+    <span class="grow col" style="gap:2px"><span style="font-size:16px;font-weight:600">${L(v.n)}</span><span class="mu sm">${L(v.note)}</span></span><span class="disp" style="font-size:18px">${getReps(v.id)}</span></button>
+    ${on ? `<div class="row between" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><span class="mu" style="font-size:14px">${T('Повторень у колі', 'Reps per round')}</span>${stepper(getReps(v.id), 'vReps')}</div>` : ''}</div>`; }).join('')}</div>
+  <span class="mu sm" style="padding:0 4px;line-height:1.4">${note}</span>
   <button class="btn pri" data-a="closeSheet">${T('Готово', 'Done')}</button>`;
 }
 function vWarmupSheet() {
@@ -1035,7 +1063,8 @@ function openLog(day) {
   const rounds = (ex && ex.rounds) || p.rounds;
   const reps = (ex && ex.slots) ? ex.slots.map(s => s.reps) : p.slots.map(s => s.reps);
   const names = (ex && ex.slots) ? ex.slots.map(s => s.nObj || s.n) : p.slots.map(s => s.nObj);
-  ui.sheet = { kind: 'log', day, rounds, reps, origRounds: rounds, origReps: reps.slice(), origTotal: (ex && ex.type === 'train' && ex.total != null) ? ex.total : null, names, rating: (ex && ex.rating) || 'ok' };
+  const ids = names.map((_, i) => (ex && ex.slots && ex.slots[i]) ? matchVariantId(i, ex.slots[i]) : p.slots[i].id);
+  ui.sheet = { kind: 'log', day, rounds, reps, origRounds: rounds, origReps: reps.slice(), origTotal: (ex && ex.type === 'train' && ex.total != null) ? ex.total : null, names, ids, rating: (ex && ex.rating) || 'ok' };
   render();
 }
 function logSheetTotal(Lg) {
@@ -1046,7 +1075,7 @@ function vLogSheet() {
   const Lg = ui.sheet;
   return `<div class="grab"></div><div class="col g4"><span class="label">${T('День', 'Day')} ${Lg.day} · ${fmtDate(dateOf(Lg.day))}</span><span class="disp" style="font-size:22px">${T('Записати результат', 'Log result')}</span></div>
   <div class="list"><div class="li"><span class="grow" style="font-weight:500">${S.mode === 'sets' ? T('Підходів', 'Sets') : T('Кіл', 'Rounds')}</span>${stepper(Lg.rounds, 'lgRounds')}</div>
-  ${Lg.names.map((n, i) => `<div class="li"><span class="grow">${esc(L(n))}</span>${stepper(Lg.reps[i], 'lgReps', `data-s="${i}"`)}</div>`).join('')}</div>
+  ${Lg.names.map((n, i) => `<div class="li"><button class="grow col" data-a="lgVariant" data-s="${i}" style="background:none;border:none;text-align:left;padding:0;min-height:44px;justify-content:center;gap:2px"><span class="row" style="gap:4px;font-size:15px;font-weight:500">${esc(L(n))}<span style="color:var(--dim)">${ic('down', 14)}</span></span><span class="mu xs">${SLOTS[i] ? L(SLOTS[i].name) : ''}</span></button>${stepper(Lg.reps[i], 'lgReps', `data-s="${i}"`)}</div>`).join('')}</div>
   <div class="col g8"><span class="label">${T('Як пройшло?', 'How did it feel?')}</span><div class="seg" style="background:var(--s2)">${RATE().map(r => `<button class="${Lg.rating === r[0] ? 'on' : ''}" data-a="lgRate" data-r="${r[0]}">${r[1]}</button>`).join('')}</div></div>
   <span class="mu sm">${T('Усього: ', 'Total: ') + logSheetTotal(Lg) + ' ' + T('повторень', 'reps')}</span>
   <button class="btn pri" data-a="lgSave">${T('Зберегти', 'Save')}</button>${S.log[Lg.day] ? `<button class="btn ghost" data-a="clearDay" data-day="${Lg.day}">${T('Видалити запис', 'Delete entry')}</button>` : ''}`;
@@ -1249,8 +1278,30 @@ const A = {
   },
   closeOv: () => { ui.overlay = null; },
   openVariant: d => { ui.sheet = { kind: 'variant', slot: +d.s }; },
-  vSel: d => { S.slotVariant[ui.sheet.slot] = d.id; },
-  vReps: d => { const s = ui.sheet.slot, id = variantId(s); S.repsOverride[s + ':' + id] = Math.max(1, repsFor(s, id) + +d.d); },
+  wkVariant: d => { ui.sheet = { kind: 'variant', slot: +d.s, ctx: 'workout' }; render(); return false; },
+  lgVariant: d => { const s = +d.s; if (!SLOTS[s]) return false; ui.sheet = { kind: 'variant', slot: s, ctx: 'log', prevLog: ui.sheet }; render(); return false; },
+  vSel: d => {
+    const sh = ui.sheet, slot = sh.slot;
+    if (sh.ctx === 'log') {
+      const v = variantOf(slot, d.id);
+      sh.prevLog.ids[slot] = d.id;
+      sh.prevLog.names[slot] = v.n;
+      sh.prevLog.reps[slot] = repsFor(slot, d.id);
+      render(); return false;
+    }
+    S.slotVariant[slot] = d.id;
+    if (sh.ctx === 'workout') syncSessionSlot(slot);
+  },
+  vReps: d => {
+    const sh = ui.sheet, s = sh.slot;
+    if (sh.ctx === 'log') {
+      sh.prevLog.reps[s] = Math.max(0, sh.prevLog.reps[s] + +d.d);
+      render(); return false;
+    }
+    const id = variantId(s);
+    S.repsOverride[s + ':' + id] = Math.max(1, repsFor(s, id) + +d.d);
+    if (sh.ctx === 'workout') syncSessionSlot(s);
+  },
   openWarmup: () => { ui.sheet = { kind: 'warmup' }; },
   wSel: d => { if (WARMUPS.some(w => w.id === d.id)) { S.warmup = true; S.warmupType = d.id; } },
   wMin: d => { S.warmupMin = Math.min(15, Math.max(3, S.warmupMin + +d.d)); },
@@ -1307,8 +1358,8 @@ const A = {
     else { ss.cdTimer.pausedLeft = (ss.cdTimer.pausedLeft || 0) + 30; ss.cdTimer.total = Math.max(ss.cdTimer.total, ss.cdTimer.pausedLeft); }
   },
   cdTimerStop: () => { if (S.session) S.session.cdTimer = null; },
-  closeSheet: () => { ui.sheet = null; },
-  sheetBg: (d, e) => { if (e.target.classList.contains('shw')) ui.sheet = null; else return false; },
+  closeSheet: () => { ui.sheet = (ui.sheet && ui.sheet.prevLog) ? ui.sheet.prevLog : null; render(); return false; },
+  sheetBg: (d, e) => { if (e.target.classList.contains('shw')) { ui.sheet = (ui.sheet && ui.sheet.prevLog) ? ui.sheet.prevLog : null; render(); } return false; },
   edMode: d => { S.mode = d.m; },
   edReps: d => { const s = +d.s, id = variantId(s); S.repsOverride[s + ':' + id] = Math.max(1, repsFor(s, id) + +d.d); },
   edRounds: d => { const day = curDay(); const v = Math.min(12, Math.max(1, plan(day).rounds + +d.d)); S.roundsOverride = v === roundsFor(day) ? null : { day, value: v }; },
@@ -1319,7 +1370,7 @@ const A = {
   lgRounds: d => { ui.sheet.rounds = Math.max(1, ui.sheet.rounds + +d.d); },
   lgReps: d => { ui.sheet.reps[+d.s] = Math.max(0, ui.sheet.reps[+d.s] + +d.d); },
   lgRate: d => { ui.sheet.rating = d.r; },
-  lgSave: () => { const Lg = ui.sheet, ex = S.log[Lg.day] || {}; const isNew = !ex.done; S.log[Lg.day] = { type: 'train', done: true, manual: !ex.dur, mode: ex.mode || S.mode, rounds: Lg.rounds, total: logSheetTotal(Lg), dur: ex.dur || 0, rating: Lg.rating, slots: Lg.names.map((n, i) => ({ nObj: n, reps: Lg.reps[i] })), date: dstr(dateOf(Lg.day)) }; if (isNew) track('workout_log_manual', { day: Lg.day, rating: Lg.rating }); ui.sheet = null; ui.overlay = null; toast(T('Записано', 'Logged')); },
+  lgSave: () => { const Lg = ui.sheet, ex = S.log[Lg.day] || {}; const isNew = !ex.done; S.log[Lg.day] = { type: 'train', done: true, manual: !ex.dur, mode: ex.mode || S.mode, rounds: Lg.rounds, total: logSheetTotal(Lg), dur: ex.dur || 0, rating: Lg.rating, slots: Lg.names.map((n, i) => ({ id: Lg.ids && Lg.ids[i], nObj: n, reps: Lg.reps[i] })), date: dstr(dateOf(Lg.day)) }; if (isNew) track('workout_log_manual', { day: Lg.day, rating: Lg.rating }); ui.sheet = null; ui.overlay = null; toast(T('Записано', 'Logged')); },
   markDay: d => { S.log[curDay()] = { type: d.t, done: false, date: todayStr() }; toast(T('Позначено в щоденнику', 'Marked in log')); },
   clearDay: d => { delete S.log[+d.day]; ui.sheet = null; },
   openStretch: () => { ui.stretchDone = {}; ui.overlay = 'stretch'; },
@@ -1504,7 +1555,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (ui.cdGuide) { ui.cdGuide = null; render(); }
   else if (ui.photoView) { ui.photoView = null; render(); }
-  else if (ui.sheet) { ui.sheet = null; render(); }
+  else if (ui.sheet) { ui.sheet = ui.sheet.prevLog || null; render(); }
   else if (ui.overlay === 'workout') { A.wkClose(); }
   else if (ui.overlay) { ui.overlay = null; render(); }
 });
@@ -1543,7 +1594,7 @@ function endSheetDrag(e) {
     d.sheet.style.transition = 'transform .18s ease-out';
     d.sheet.style.transform = 'translateY(100%)';
     if (d.bg) { d.bg.style.transition = 'background .18s ease-out'; d.bg.style.background = 'rgba(0,0,0,0)'; }
-    setTimeout(() => { if (ui.sheet === ref) { ui.sheet = null; render(); } }, 180);
+    setTimeout(() => { if (ui.sheet === ref) { ui.sheet = ref.prevLog || null; render(); } }, 180);
   } else {
     d.sheet.style.transition = 'transform .2s ease-out';
     d.sheet.style.transform = '';
