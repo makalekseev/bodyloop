@@ -3,6 +3,15 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.6.0] — 2026-12-17
+
+### Changed
+- Refreshed the customizable cool-down list around hip mobility and core basics: kept **Forward fold**, **Parallel bar knee raises**, and **Deep squat hold**; replaced chest/cat-cow/butterfly/twist/superman with **90/90 hip switches**, **Hip flexor lunge** (merged with lunge stretch), **Frog stretch**, and **Cossack squats**.
+
+### Added
+- Consistent dark-theme exercise illustrations (`img/cd-*.jpg`, precached offline in `sw.js`) shown as `46×46` tappable thumbnails in both the cool-down picker sheet and the live workout cool-down checklist.
+- Technique preview modal (`vCdGuide`) with full illustration and localized form cues (`uk`/`en`) on thumbnail tap.
+
 ## [1.5.1] — 2026-12-13
 
 ### Added

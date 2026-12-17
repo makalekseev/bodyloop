@@ -20,8 +20,12 @@ const setsWord = n => P(n, ['підхід', 'підходи', 'підходів'
 const daysShort = n => T(n + ' дн.', n + (n === 1 ? ' day' : ' days'));
 
 // ---------- Program ----------
-const VERSION = '1.5.1';
+const VERSION = '1.6.0';
 const CHANGELOG = [
+  { v: '1.6.0', d: '2026-12-17', items: [
+    { uk: 'Оновлена заминка з фокусом на мобільність тазу: Перекати 90/90, Випад на згиначі стегна, Поза жаби й Козацькі присідання', en: 'Refreshed cool-down focused on hip mobility: 90/90 switches, Hip flexor lunge, Frog stretch, and Cossack squats' },
+    { uk: 'Ілюстрації та підказки техніки для всіх вправ заминки — натисни на мініатюру в налаштуваннях або прямо під час тренування', en: 'Illustrations and technique guides for every cool-down exercise — tap any thumbnail in settings or during a workout' }
+  ] },
   { v: '1.5.1', d: '2026-12-13', items: [
     { uk: 'Кнопка камери у верхньому куті екрана тренування — можна робити фото прямо в паузах між колами', en: 'Quick camera button in the workout header so you can take progress photos right during rest between rounds' }
   ] },
@@ -151,20 +155,29 @@ const WARMUPS = [
 ];
 const warmupOf = id => WARMUPS.find(w => w.id === id) || WARMUPS[0];
 const COOLDOWNS = [
-  { id: 'fold', n: { uk: 'Нахили до ніг', en: 'Forward fold' }, kind: 'sec', defVal: 60, step: 15, min: 15, max: 300 },
-  { id: 'lunge', n: { uk: 'Випади з розтяжкою', en: 'Lunge stretch' }, kind: 'sec', sets: 2, defVal: 30, step: 15, min: 15, max: 180 },
-  { id: 'superman', n: { uk: 'Човник (супермен)', en: 'Superman hold' }, kind: 'sec', defSets: 3, defVal: 30, step: 15, min: 15, max: 180,
-    note: { uk: 'Лежачи на животі, підніми руки й ноги', en: 'Lie face down, lift arms and legs' } },
-  { id: 'knees', n: { uk: 'Підйом колін на брусах', en: 'Parallel bar knee raises' }, kind: 'reps', defSets: 3, defVal: 10, step: 1, min: 1, max: 50,
-    note: { uk: 'Прес · плавно, без розгойдування', en: 'Core · smooth, no swinging' } },
-  { id: 'squat', n: { uk: 'Глибокий присід', en: 'Deep squat hold' }, kind: 'min', defVal: 5, step: 1, min: 1, max: 20,
-    note: { uk: 'П’яти на підлозі, спина розслаблена', en: 'Heels down, relax your back' } },
-  { id: 'chest', n: { uk: 'Розтяжка грудей біля стіни', en: 'Wall chest stretch' }, kind: 'sec', defVal: 45, step: 15, min: 15, max: 180 },
-  { id: 'catcow', n: { uk: 'Кішка-корова', en: 'Cat-cow' }, kind: 'reps', defVal: 10, step: 2, min: 4, max: 40 },
-  { id: 'butterfly', n: { uk: 'Метелик', en: 'Butterfly' }, kind: 'sec', defVal: 60, step: 15, min: 15, max: 300 },
-  { id: 'twist', n: { uk: 'Скрутка лежачи', en: 'Lying twist' }, kind: 'sec', sets: 2, defVal: 30, step: 15, min: 15, max: 180 }
+  { id: 'fold', img: 'img/cd-fold.jpg', n: { uk: 'Нахили до ніг', en: 'Forward fold' }, kind: 'sec', defVal: 60, step: 15, min: 15, max: 300,
+    note: { uk: 'Задня поверхня стегна й поперек', en: 'Hamstrings & lower back' },
+    tip: { uk: 'Стопи на ширині таза, плавно нахились уперед від кульшових суглобів. Коліна можуть бути трохи м’якими, шия розслаблена.', en: 'Feet hip-width apart, hinge smoothly forward from the hips. Keep knees slightly soft and let your neck relax.' } },
+  { id: 'knees', img: 'img/cd-knees.jpg', n: { uk: 'Підйом колін на брусах', en: 'Parallel bar knee raises' }, kind: 'reps', defSets: 3, defVal: 10, step: 1, min: 1, max: 50,
+    note: { uk: 'Прес · плавно, без розгойдування', en: 'Core · smooth, no swinging' },
+    tip: { uk: 'Упор на прямих руках на брусах, плечі опущені вниз. Плавно підтягуй коліна до грудей і повільно опускай без ривків.', en: 'Support on straight arms with shoulders down. Raise knees smoothly toward your chest and lower with control.' } },
+  { id: 'squat', img: 'img/cd-squat.jpg', n: { uk: 'Глибокий присід', en: 'Deep squat hold' }, kind: 'min', defVal: 5, step: 1, min: 1, max: 20,
+    note: { uk: 'П’яти на підлозі, спина розслаблена', en: 'Heels down, relax your back' },
+    tip: { uk: 'Сядь максимально глибоко, обидві п’яти на підлозі. М’яко розводь коліна ліктями, дихай рівно й спокійно.', en: 'Sink all the way down with both heels flat. Gently press knees outward with your elbows and breathe calmly.' } },
+  { id: 'hip90', img: 'img/cd-hip90.jpg', n: { uk: 'Перекати 90/90', en: '90/90 hip switches' }, kind: 'reps', defVal: 10, step: 2, min: 4, max: 30,
+    note: { uk: 'Внутрішня й зовнішня ротація тазу', en: 'Internal & external hip rotation' },
+    tip: { uk: 'Сидячи на підлозі, обидві ноги зігнуті під 90°. Тримай спину рівною й плавно перекладай коліна з боку в бік (за потреби спирайся руками ззаду).', en: 'Sit with both legs bent at 90°. Keep your spine tall and smoothly rotate both knees from side to side (lean on hands behind you if needed).' } },
+  { id: 'lunge', img: 'img/cd-lunge.jpg', n: { uk: 'Випад на згиначі стегна', en: 'Hip flexor lunge' }, kind: 'sec', sets: 2, defVal: 45, step: 15, min: 15, max: 180,
+    note: { uk: 'Передня поверхня стегна й таз', en: 'Front of hip & pelvis' },
+    tip: { uk: 'Одне коліно на килимку. Спочатку підкрути таз на себе й стисни сідницю задньої ноги, потім м’яко подай таз уперед без прогину в попереку.', en: 'Back knee on the mat. Tuck your pelvis under and squeeze the back glute first, then gently shift forward without arching your lower back.' } },
+  { id: 'frog', img: 'img/cd-frog.jpg', n: { uk: 'Поза жаби', en: 'Frog stretch' }, kind: 'sec', defVal: 60, step: 15, min: 15, max: 300,
+    note: { uk: 'Розкриття паху й привідних м’язів', en: 'Groin & inner thigh opening' },
+    tip: { uk: 'Упор на передпліччя, коліна широко в сторони, стопи розвернуті назовні. Без прогину в попереку плавно гойдай таз назад і вперед.', en: 'Rest on your forearms with knees wide and feet turned out. Keep a neutral spine and gently rock your hips back and forth.' } },
+  { id: 'cossack', img: 'img/cd-cossack.jpg', n: { uk: 'Козацькі присідання', en: 'Cossack squats' }, kind: 'reps', defVal: 8, step: 2, min: 4, max: 24,
+    note: { uk: 'Активна мобільність тазу й паху', en: 'Active hip & groin mobility' },
+    tip: { uk: 'Широка стійка: плавно перенеси вагу на одну ногу в глибокий присід (п’ята на підлозі), друга нога пряма на п’яті носком угору. Перекочуйся з боку в бік.', en: 'Wide stance: sink into a deep squat on one leg (heel flat) with the other leg straight on its heel, toes up. Shift smoothly side to side.' } }
 ];
-const DEF_COOLDOWN = ['fold', 'lunge', 'chest', 'catcow'];
+const DEF_COOLDOWN = ['fold', 'lunge', 'hip90', 'frog'];
 const exWord = n => P(n, ['вправа', 'вправи', 'вправ'], ['exercise', 'exercises']);
 const TYPES = {
   train: { l: { uk: 'Тренування', en: 'Workout' }, c: '#C6F432' }, stretch: { l: { uk: 'Розтяжка', en: 'Stretch' }, c: '#B9A6FF' },
@@ -519,7 +532,7 @@ function save(force) {
   try { localStorage.setItem(KEY, json); storageOk = true; } catch (e) { storageOk = false; }
   idbPut('state', S);
 }
-const ui = { tab: 'home', overlay: null, sheet: null, postpone: null, rating: null, stretchDone: {}, testCp: null, testVals: null, impText: '', photoView: null, cmpL: 0, cmpR: 0 };
+const ui = { tab: 'home', overlay: null, sheet: null, postpone: null, rating: null, stretchDone: {}, testCp: null, testVals: null, impText: '', photoView: null, cmpL: 0, cmpR: 0, cdGuide: null };
 
 // ---------- Plan logic ----------
 const roundsFor = day => day < 22 ? 4 : day < 43 ? 5 : 6;
@@ -929,7 +942,8 @@ function vWorkout() {
       const done = !!cdDone[c.id];
       const running = ct && ct.id === c.id;
       const tBtn = cooldownTimerSec(c) ? `<button data-a="cdTimerStart" data-id="${c.id}" aria-label="${T('Таймер', 'Timer')}: ${L(c.n)}" class="ibtn" style="${running ? 'background:var(--ac);color:var(--ink)' : 'background:var(--s2);color:var(--tx)'}">${running && ct.end ? ic('pause', 16) : ic('play', 16)}</button>` : '';
-      return `<div class="row" style="min-height:58px;padding:6px 8px 6px 14px;border-radius:18px;gap:8px;${done ? 'background:var(--acbg)' : running ? 'background:var(--s2);box-shadow:inset 0 0 0 1.5px var(--ac)' : 'background:var(--s1)'}"><button data-a="cdTick" data-id="${c.id}" class="row grow" style="background:none;border:none;text-align:left;padding:4px 0;min-height:44px;gap:12px"><span style="width:24px;height:24px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;${done ? 'background:var(--ac);color:var(--ink)' : 'border:2px solid var(--line)'}">${done ? ic('check', 14, 3) : ''}</span><span class="grow col" style="gap:2px"><span style="font-size:15px;font-weight:500">${L(c.n)}</span><span class="mu xs">${cooldownLabel(c)}${c.note ? ' · ' + L(c.note) : ''}</span></span></button>${tBtn}</div>`;
+      const gBtn = c.img ? `<button class="cdthumb" data-a="cdGuide" data-id="${c.id}" aria-label="${T('Техніка', 'Technique')}: ${L(c.n)}"><img src="${c.img}" alt="${L(c.n)}"><i>+</i></button>` : '';
+      return `<div class="row" style="min-height:62px;padding:6px 8px 6px 12px;border-radius:18px;gap:8px;${done ? 'background:var(--acbg)' : running ? 'background:var(--s2);box-shadow:inset 0 0 0 1.5px var(--ac)' : 'background:var(--s1)'}"><button data-a="cdTick" data-id="${c.id}" class="row grow" style="background:none;border:none;text-align:left;padding:4px 0;min-height:44px;gap:10px"><span style="width:24px;height:24px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;${done ? 'background:var(--ac);color:var(--ink)' : 'border:2px solid var(--line)'}">${done ? ic('check', 14, 3) : ''}</span><span class="grow col" style="gap:2px"><span style="font-size:15px;font-weight:500">${L(c.n)}</span><span class="mu xs">${cooldownLabel(c)}${c.note ? ' · ' + L(c.note) : ''}</span></span></button>${gBtn}${tBtn}</div>`;
     }).join('');
     h += `<div class="col g10" style="flex:1"><span class="disp" style="font-size:26px">${T('Заминка', 'Cool-down')}</span><span class="mu">${T('Позначай вправи по ходу або запускай таймер прямо тут.', 'Tick exercises off as you go, or run the timer right here.')}</span>${timerCard}<div class="col g8">${rows}</div></div><button class="btn pri big" data-a="toFinish">${T('Завершити тренування', 'Finish workout')}</button>`;
   } else {
@@ -1002,12 +1016,19 @@ function vCooldownSheet() {
     return `<div class="col g8" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">${setsRow}<div class="row between"><span class="mu" style="font-size:14px">${lbl}</span>${stepper(valTxt, 'cdVal', `data-id="${c.id}"`)}</div></div>`;
   };
   return `<div class="grab"></div><div class="col g4"><span class="label">${T('Після кіл', 'After rounds')}</span><span class="disp" style="font-size:22px">${T('Заминка', 'Cool-down')}</span></div>
-  <div class="col g8">${COOLDOWNS.map(c => { const on = S.cooldownIds.includes(c.id); return `<div style="padding:12px 14px;border-radius:18px;${on ? 'background:var(--s2);box-shadow:inset 0 0 0 2px var(--ac)' : 'background:#1C1E22'}">
-    <button data-a="cdToggle" data-id="${c.id}" style="display:flex;align-items:center;gap:12px;width:100%;padding:0;background:none;border:none;text-align:left;min-height:44px"><span style="width:24px;height:24px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;${on ? 'background:var(--ac);color:var(--ink)' : 'border:2px solid #3A3F46'}">${on ? ic('check', 14, 3) : ''}</span>
-    <span class="grow col" style="gap:2px"><span style="font-size:15px;font-weight:600">${L(c.n)}</span>${c.note ? `<span class="mu xs">${L(c.note)}</span>` : ''}</span><span class="mu sm" style="white-space:nowrap">${cooldownLabel(c)}</span></button>
+  <div class="col g8">${COOLDOWNS.map(c => { const on = S.cooldownIds.includes(c.id); return `<div style="padding:10px 12px;border-radius:18px;${on ? 'background:var(--s2);box-shadow:inset 0 0 0 2px var(--ac)' : 'background:#1C1E22'}">
+    <div class="row" style="gap:10px"><button data-a="cdToggle" data-id="${c.id}" class="row grow" style="padding:0;background:none;border:none;text-align:left;min-height:46px;gap:10px"><span style="width:24px;height:24px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;${on ? 'background:var(--ac);color:var(--ink)' : 'border:2px solid #3A3F46'}">${on ? ic('check', 14, 3) : ''}</span>
+    <span class="grow col" style="gap:2px"><span style="font-size:15px;font-weight:600">${L(c.n)}</span><span class="mu xs">${cooldownLabel(c)}${c.note ? ' · ' + L(c.note) : ''}</span></span></button>${c.img ? `<button class="cdthumb" data-a="cdGuide" data-id="${c.id}" aria-label="${T('Техніка', 'Technique')}: ${L(c.n)}"><img src="${c.img}" alt="${L(c.n)}"><i>+</i></button>` : ''}</div>
     ${on ? valRow(c) : ''}</div>`; }).join('')}</div>
   <button class="btn pri" data-a="closeSheet">${T('Готово', 'Done')}</button>
   ${isDef ? '' : `<button class="btn ghost" data-a="cdReset">${T('За програмою', 'Reset to default')}</button>`}`;
+}
+function vCdGuide() {
+  if (!ui.cdGuide) return '';
+  const c = COOLDOWNS.find(x => x.id === ui.cdGuide);
+  if (!c) return '';
+  return `<div class="gmodal" data-a="cdGuideBg" role="dialog" aria-modal="true"><div class="gcard"><div class="row between"><div class="col" style="gap:2px"><span class="disp" style="font-size:18px">${L(c.n)}</span><span class="mu xs">${cooldownLabel(c)}</span></div><button class="ibtn" data-a="closeCdGuide" aria-label="${T('Закрити', 'Close')}">${ic('x')}</button></div>
+  ${c.img ? `<img src="${c.img}" alt="${L(c.n)}">` : ''}${c.tip ? `<span style="font-size:14px;line-height:1.5;color:var(--tx)">${L(c.tip)}</span>` : ''}<button class="btn pri" data-a="closeCdGuide">${T('Зрозуміло', 'Got it')}</button></div></div>`;
 }
 function openLog(day) {
   const p = plan(day), ex = S.log[day];
@@ -1183,10 +1204,11 @@ function render() {
     h += `<div class="shw${sheetNoAnim}" data-a="sheetBg"><div class="sheet${sheetNoAnim}" role="dialog" aria-modal="true">${inner}</div></div>`;
   }
   if (ui.photoView) h += vPhotoView();
+  if (ui.cdGuide) h += vCdGuide();
   document.getElementById('app').innerHTML = h;
   document.querySelectorAll('[data-scroll]').forEach(el => { if (keep[el.dataset.scroll]) el.scrollTop = keep[el.dataset.scroll]; });
   const ns = document.querySelector('.sheet'); if (ns && sameSheet && sheetTop) ns.scrollTop = sheetTop;
-  document.body.style.overflow = ui.overlay || ui.sheet || ui.photoView ? 'hidden' : '';
+  document.body.style.overflow = ui.overlay || ui.sheet || ui.photoView || ui.cdGuide ? 'hidden' : '';
 }
 let toastT;
 function toast(t) {
@@ -1252,6 +1274,9 @@ const A = {
     if (c.id === 'squat') S.squatMin = cur.v;
   },
   cdReset: () => { S.cooldownIds = DEF_COOLDOWN.slice(); S.cooldownCfg = {}; S.squatMin = 5; },
+  cdGuide: d => { if (COOLDOWNS.some(c => c.id === d.id)) { ui.cdGuide = d.id; render(); } return false; },
+  closeCdGuide: () => { ui.cdGuide = null; render(); return false; },
+  cdGuideBg: (_, e) => { if (e.target.classList.contains('gmodal')) { ui.cdGuide = null; render(); } return false; },
   cdTick: d => {
     const ss = S.session; if (!ss) return;
     ss.cdDone = ss.cdDone || {};
@@ -1477,7 +1502,8 @@ document.addEventListener('input', e => {
 document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (ui.photoView) { ui.photoView = null; render(); }
+  if (ui.cdGuide) { ui.cdGuide = null; render(); }
+  else if (ui.photoView) { ui.photoView = null; render(); }
   else if (ui.sheet) { ui.sheet = null; render(); }
   else if (ui.overlay === 'workout') { A.wkClose(); }
   else if (ui.overlay) { ui.overlay = null; render(); }

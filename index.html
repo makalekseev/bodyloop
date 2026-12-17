@@ -112,6 +112,12 @@ textarea.inp{min-height:140px;font-family:ui-monospace,Menlo,monospace;font-size
 .pview{position:fixed;inset:0;z-index:30;background:rgba(13,14,16,.96);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 18px);gap:14px;animation:fade .15s}
 .pview .pstage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
 .pview .pstage img{max-width:100%;max-height:100%;object-fit:contain;border-radius:16px}
+.cdthumb{position:relative;width:46px;height:46px;border-radius:12px;overflow:hidden;border:1px solid var(--line);padding:0;background:#141619;flex-shrink:0;display:block}
+.cdthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.cdthumb i{position:absolute;right:2px;bottom:2px;width:16px;height:16px;border-radius:50%;background:rgba(13,14,16,.85);color:var(--ac);font-style:normal;font:700 12px/1 var(--body);display:flex;align-items:center;justify-content:center;border:1px solid var(--acline)}
+.gmodal{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:20px;animation:fade .15s}
+.gcard{background:var(--s1);border:1px solid var(--line);border-radius:24px;padding:16px;width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px;animation:up .2s ease-out}
+.gcard img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:16px;background:#141619;display:block}
 </style>
 </head>
 <body>
