@@ -3,6 +3,12 @@
 All notable changes to **Bodyloop** are documented in this file.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.6.4] — 2026-12-17
+
+### Changed
+- Tapping a logged day in the Diary (`vDaySheet`) now opens a read-only history view showing the type badge, workout summary, full exercise + rep breakdown (or test numbers), and day photos; empty days still open directly to the day-type picker.
+- Added confirmation dialogs before overwriting a logged workout with another day type (`dsReplace`) or deleting a logged workout entry (`clearDayConfirm`).
+
 ## [1.6.3] — 2026-12-17
 
 ### Changed
